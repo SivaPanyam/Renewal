@@ -1,0 +1,63 @@
+name: WorkElate Renewal CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unittest suite
+        run: python -m unittest discover -s Renewal/tests -v
+
+      - name: Generate fresh pilot and rollout outputs
+        run: |
+          python Renewal/solve.py Renewal/data/1000/renewal -o Renewal/pilot_ci.jsonl
+          python Renewal/solve.py Renewal/data/10000/renewal -o Renewal/rollout_ci.jsonl
+
+      - name: Run official checkers
+        run: |
+          python Renewal/check.py renewal 1000 Renewal/pilot_ci.jsonl
+          python Renewal/check.py renewal 10000 Renewal/rollout_ci.jsonl
+
+      - name: Verify deterministic repeated execution
+        run: |
+          python Renewal/solve.py Renewal/data/1000/renewal -o Renewal/pilot_ci_repeat.jsonl
+          python Renewal/solve.py Renewal/data/10000/renewal -o Renewal/rollout_ci_repeat.jsonl
+          diff -u Renewal/pilot_ci.jsonl Renewal/pilot_ci_repeat.jsonl
+          diff -u Renewal/rollout_ci.jsonl Renewal/rollout_ci_repeat.jsonl
+
+      - name: Verify indexed vs naive solver parity
+        run: |
+          python Renewal/solve.py Renewal/data/1000/renewal --naive -o Renewal/pilot_naive_ci.jsonl
+          diff -u Renewal/pilot_ci.jsonl Renewal/pilot_naive_ci.jsonl
+
+      - name: Run demo smoke check
+        run: python Renewal/agent.py Renewal/data/1000/renewal --task x79d7179279ab --org TW --demo-all > /dev/null
+
+      - name: Upload verified CI outputs
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: renewal-ci-outputs
+          path: |
+            Renewal/pilot_ci.jsonl
+            Renewal/rollout_ci.jsonl
