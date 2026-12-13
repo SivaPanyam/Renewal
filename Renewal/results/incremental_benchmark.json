@@ -1,0 +1,124 @@
+{
+  "timestamp_utc": "2026-12-13T06:52:48Z",
+  "repeats": 3,
+  "datasets": {
+    "1000": {
+      "dataset": "1000",
+      "event_table": "chat",
+      "event_id": "bench_synth_chat_xe93862b2a337",
+      "org": "TW",
+      "room": "room030341c22b45",
+      "task_id": "xe93862b2a337",
+      "affected_task_count": 1,
+      "affected_question_count": 6,
+      "total_question_count": 121,
+      "duplicate_replay": {
+        "duplicate": true,
+        "affected_questions": [],
+        "chat_count_before": 166,
+        "chat_count_after": 166,
+        "count_unchanged": true
+      },
+      "parity": {
+        "incremental_vs_naive_affected_exact": true,
+        "incremental_vs_full_rebuild_all_exact": true
+      },
+      "repeats": 3,
+      "median": {
+        "event_insert_ms": 0.0543,
+        "affected_recompute_ms": 1.0244,
+        "incremental_total_ms": 1.0765,
+        "full_rebuild_ms": 40.1771,
+        "naive_incremental_ms": 21.2616,
+        "duplicate_replay_ms": 0.0052,
+        "speedup_vs_full_rebuild": 37.32,
+        "speedup_vs_naive_incremental": 19.75
+      },
+      "runs": [
+        {
+          "event_insert_ms": 0.0543,
+          "affected_recompute_ms": 0.9702,
+          "incremental_total_ms": 1.0245,
+          "full_rebuild_ms": 36.5454,
+          "naive_incremental_ms": 20.5388,
+          "duplicate_replay_ms": 0.0054
+        },
+        {
+          "event_insert_ms": 0.0521,
+          "affected_recompute_ms": 1.0244,
+          "incremental_total_ms": 1.0765,
+          "full_rebuild_ms": 87.3607,
+          "naive_incremental_ms": 33.6676,
+          "duplicate_replay_ms": 0.0048
+        },
+        {
+          "event_insert_ms": 0.0545,
+          "affected_recompute_ms": 1.1231,
+          "incremental_total_ms": 1.1776,
+          "full_rebuild_ms": 40.1771,
+          "naive_incremental_ms": 21.2616,
+          "duplicate_replay_ms": 0.0052
+        }
+      ]
+    },
+    "10000": {
+      "dataset": "10000",
+      "event_table": "chat",
+      "event_id": "bench_synth_chat_x6adc6c88a6c1",
+      "org": "TW",
+      "room": "room800e2424a12e",
+      "task_id": "x6adc6c88a6c1",
+      "affected_task_count": 1,
+      "affected_question_count": 6,
+      "total_question_count": 1201,
+      "duplicate_replay": {
+        "duplicate": true,
+        "affected_questions": [],
+        "chat_count_before": 1651,
+        "chat_count_after": 1651,
+        "count_unchanged": true
+      },
+      "parity": {
+        "incremental_vs_naive_affected_exact": true,
+        "incremental_vs_full_rebuild_all_exact": true
+      },
+      "repeats": 3,
+      "median": {
+        "event_insert_ms": 0.06,
+        "affected_recompute_ms": 1.113,
+        "incremental_total_ms": 1.1774,
+        "full_rebuild_ms": 576.7238,
+        "naive_incremental_ms": 170.4651,
+        "duplicate_replay_ms": 0.0059,
+        "speedup_vs_full_rebuild": 489.83,
+        "speedup_vs_naive_incremental": 144.78
+      },
+      "runs": [
+        {
+          "event_insert_ms": 0.055,
+          "affected_recompute_ms": 1.0203,
+          "incremental_total_ms": 1.0753,
+          "full_rebuild_ms": 576.7238,
+          "naive_incremental_ms": 277.2681,
+          "duplicate_replay_ms": 0.0044
+        },
+        {
+          "event_insert_ms": 0.06,
+          "affected_recompute_ms": 1.1653,
+          "incremental_total_ms": 1.2253,
+          "full_rebuild_ms": 518.5892,
+          "naive_incremental_ms": 147.6472,
+          "duplicate_replay_ms": 0.006
+        },
+        {
+          "event_insert_ms": 0.0644,
+          "affected_recompute_ms": 1.113,
+          "incremental_total_ms": 1.1774,
+          "full_rebuild_ms": 739.8768,
+          "naive_incremental_ms": 170.4651,
+          "duplicate_replay_ms": 0.0059
+        }
+      ]
+    }
+  }
+}

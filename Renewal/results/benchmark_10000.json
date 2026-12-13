@@ -1,0 +1,171 @@
+{
+  "dataset": "10000",
+  "label": "10,000",
+  "folder": "data/10000/renewal",
+  "question_count": 1201,
+  "record_counts": {
+    "access": 422,
+    "chat": 1650,
+    "documents": 3075,
+    "handoffs": 335,
+    "mail": 3288,
+    "policy": 600,
+    "reminders": 184,
+    "signoffs": 1339,
+    "staff": 10000,
+    "tasks": 400
+  },
+  "total_raw_records": 21293,
+  "parity": {
+    "exact_match": true,
+    "matched_questions": 1201,
+    "total_questions": 1201,
+    "comparison_method": "dict[qid, payload]"
+  },
+  "checker": {
+    "command": "python check.py renewal 10000 <fresh_output.jsonl>",
+    "entry": {
+      "passed": true,
+      "complete": 1201,
+      "total": 1201,
+      "missing": 0,
+      "correct_groups": 6005,
+      "total_groups": 6005,
+      "score": "20.00/20",
+      "stdout": "1201/1201 complete | 0 missing\nagreement 1201/1201 | price 1201/1201 | approval 1201/1201 | followup 1201/1201 | next 1201/1201\nCorrect groups 6005/6005 | 20.00/20\nPASS"
+    },
+    "naive": {
+      "passed": true,
+      "complete": 1201,
+      "total": 1201,
+      "missing": 0,
+      "correct_groups": 6005,
+      "total_groups": 6005,
+      "score": "20.00/20",
+      "stdout": "1201/1201 complete | 0 missing\nagreement 1201/1201 | price 1201/1201 | approval 1201/1201 | followup 1201/1201 | next 1201/1201\nCorrect groups 6005/6005 | 20.00/20\nPASS"
+    }
+  },
+  "baseline": {
+    "approach": "Naive Baseline (_dedupe_tables + answer_naive)",
+    "repeats": 3,
+    "repeat_note": "3 repeated full-workload run(s)",
+    "median": {
+      "load_ms": 94.9513,
+      "index_ms": 8.8202,
+      "query_ms": 9108.286,
+      "serialize_ms": 10.1623,
+      "total_sec": 9.225462,
+      "per_question_median_ms": 5.2352,
+      "per_question_p95_ms": 21.647,
+      "per_question_max_ms": 32.6195,
+      "throughput_qps": 131.858
+    },
+    "runs": [
+      {
+        "load_ms": 104.3955,
+        "index_ms": 21.3274,
+        "query_ms": 9079.3247,
+        "serialize_ms": 20.4073,
+        "total_sec": 9.225462,
+        "per_question_median_ms": 5.2352,
+        "per_question_p95_ms": 21.647,
+        "per_question_max_ms": 33.4881,
+        "throughput_qps": 132.279
+      },
+      {
+        "load_ms": 94.9513,
+        "index_ms": 8.8202,
+        "query_ms": 9108.286,
+        "serialize_ms": 8.6617,
+        "total_sec": 9.220724,
+        "per_question_median_ms": 5.1784,
+        "per_question_p95_ms": 21.2627,
+        "per_question_max_ms": 31.3695,
+        "throughput_qps": 131.858
+      },
+      {
+        "load_ms": 68.3075,
+        "index_ms": 8.1756,
+        "query_ms": 10604.6451,
+        "serialize_ms": 10.1623,
+        "total_sec": 10.691295,
+        "per_question_median_ms": 6.3269,
+        "per_question_p95_ms": 22.4447,
+        "per_question_max_ms": 32.6195,
+        "throughput_qps": 113.252
+      }
+    ],
+    "memory": {
+      "peak_traced_mib": 28.7374,
+      "current_traced_mib": 0.2992,
+      "peak_traced_bytes": 30133390,
+      "current_traced_bytes": 313754,
+      "scope": "full_workload",
+      "label": "Python-traced memory (tracemalloc; not OS process RSS)"
+    }
+  },
+  "entry": {
+    "approach": "Indexed Entry (prepare + register_questions + answer)",
+    "repeats": 3,
+    "repeat_note": "3 repeated full-workload runs",
+    "median": {
+      "load_ms": 86.4319,
+      "index_ms": 163.8061,
+      "query_ms": 122.6564,
+      "serialize_ms": 15.4864,
+      "total_sec": 0.415075,
+      "per_question_median_ms": 0.0546,
+      "per_question_p95_ms": 0.2506,
+      "per_question_max_ms": 1.3622,
+      "throughput_qps": 9791.58
+    },
+    "runs": [
+      {
+        "load_ms": 64.7964,
+        "index_ms": 219.0188,
+        "query_ms": 122.6564,
+        "serialize_ms": 8.5985,
+        "total_sec": 0.415075,
+        "per_question_median_ms": 0.0546,
+        "per_question_p95_ms": 0.2802,
+        "per_question_max_ms": 3.5963,
+        "throughput_qps": 9791.58
+      },
+      {
+        "load_ms": 86.4319,
+        "index_ms": 119.099,
+        "query_ms": 53.4601,
+        "serialize_ms": 15.4864,
+        "total_sec": 0.274481,
+        "per_question_median_ms": 0.0497,
+        "per_question_p95_ms": 0.0775,
+        "per_question_max_ms": 0.6953,
+        "throughput_qps": 22465.353
+      },
+      {
+        "load_ms": 165.4843,
+        "index_ms": 163.8061,
+        "query_ms": 127.3677,
+        "serialize_ms": 19.9156,
+        "total_sec": 0.476582,
+        "per_question_median_ms": 0.0869,
+        "per_question_p95_ms": 0.2506,
+        "per_question_max_ms": 1.3622,
+        "throughput_qps": 9429.392
+      }
+    ],
+    "memory": {
+      "peak_traced_mib": 40.5799,
+      "current_traced_mib": 0.4359,
+      "peak_traced_bytes": 42551098,
+      "current_traced_bytes": 457067,
+      "scope": "full_workload",
+      "label": "Python-traced memory (tracemalloc; not OS process RSS)"
+    }
+  },
+  "comparison": {
+    "end_to_end_speedup": 22.23,
+    "query_speedup": 74.26,
+    "memory_ratio_entry_over_naive": 1.412
+  }
+}

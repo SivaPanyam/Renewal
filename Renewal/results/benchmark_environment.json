@@ -1,0 +1,35 @@
+{
+  "timestamp_utc": "2026-12-13T06:52:48Z",
+  "python_version": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "python_implementation": "CPython",
+  "os_platform": "Windows-11-10.0.26300-SP0",
+  "system": "Windows",
+  "release": "11",
+  "machine": "AMD64",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "cpu_logical_count": 12,
+  "dependencies": "Python standard library only (zero third-party packages, zero network)",
+  "timing_methodology": {
+    "timer": "time.perf_counter()",
+    "phases": [
+      "load_ms: load_tables + load_questions",
+      "index_ms: prepare + register_questions (Entry) | _dedupe_tables (Naive)",
+      "query_ms: answering all questions with per-question latencies (median, p95, max, throughput_qps)",
+      "serialize_ms: json.dumps(..., allow_nan=False)",
+      "total_sec: end-to-end wall time across all phases"
+    ],
+    "repeats": {
+      "entry_1000": 3,
+      "naive_1000": 3,
+      "entry_10000": 3,
+      "naive_10000": 3,
+      "incremental": 3
+    }
+  },
+  "memory_methodology": {
+    "profiler": "tracemalloc.start() / tracemalloc.get_traced_memory() / tracemalloc.stop()",
+    "isolation": "gc.collect() before and after isolated full-workload run; timing runs kept separate from tracemalloc runs",
+    "scope": "Full workload (all tables + all questions) for both Entry and Naive at 1,000 and 10,000 (no partial sample)",
+    "metric_label": "Python-traced peak memory in MiB via stdlib tracemalloc (measures Python allocator overhead including tracemalloc trace blocks during the isolated memory pass; OS process RSS is not measured since third-party psutil is excluded)"
+  }
+}
