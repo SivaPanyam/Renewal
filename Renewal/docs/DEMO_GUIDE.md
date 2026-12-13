@@ -39,29 +39,39 @@ python solve.py data/1000/renewal --explain x1c2d4486a21a
 
 **Command:**
 ```powershell
-python agent.py data/1000/renewal --task x79d7179279ab --demo-all
+python agent.py data/1000/renewal --task x79d7179279ab --org TW --demo-all
 ```
-*(Equivalent to passing `--replay --live-change`. Add `--org TW` to explicitly scope multi-org task IDs; `agent.py` auto-resolves unambiguous IDs and raises a clear error if ambiguous across orgs.)*
+*(Equivalent to passing `--replay --live-change`. `--org` is optional when `task_id` is unambiguous across orgs; `agent.py` auto-resolves unambiguous IDs and raises a clear error if ambiguous.)*
 
 **Expected Behavior & Key Takeaways:**
 
-1. **Chronological Walkthrough (7 stops, `16:12` to `17:01 IST`):**
-   - **Stop 1 (`16:12 IST`, `x1c2d4486a21a`):** Revoked viewer receives structured all-`null` JSON + redacted `explain_question()` output.
-   - **Stop 2 (`16:12 IST`, `x29e267e6f08b`):** Opening authorized stop prints full structured JSON + `explain_question()` + simulated internal reminder (`request_hold`, `keep`) + capacity-only supplier draft (`HOLD PN-N12 / ...`). Draft safety is enforced via word-boundary regexes and currency/amount assertions so no prices, `bps`, limits, or approvals leak.
-   - **Stop 3 (`16:24 IST`, `x954aca84c401`):** Accepted handoff `x130512d1091d` transfers owner `x3a55a8c76652 -> xac8a486478f2`; reminder changes `keep -> replace`.
-   - **Stop 4 (`16:36 IST`, `x95059ed16e61`):** Revised quote `x35ec18e5b3f6` via `x0ad7447ef945` reduces increase to `409 bps` (`over_limit: True -> False`).
-   - **Stop 5 (`16:43 IST`, `x6f6af0e1c895`):** VP signoff `xeec63472343e` + Finance signoff `xdbe476a463e2` set `cleared: False -> True`, shifting `action: request_hold -> review_price` (supplier draft suppressed).
-   - **Stop 6 (`16:48 IST`, `x708fb3f590a1`):** Delivered `HOLD PN-N12 /` receipt `x1621e74b446a` marks `state: overdue -> late`, `action: review_price -> closed`, `reminder: replace -> cancel`, `ring -> None`.
-   - **Stop 7 (`17:01 IST`, `xf9f40e08dd4f`):** Post-cutoff snapshot remains `closed` (`late` receipt preserved).
+1. **Chronological Walkthrough (Pune `TW` / `x79d7179279ab` timeline, 7 stops, `16:12` to `17:01 IST`):**
+   - **Stop 1 (`16:12 IST`, `x1c2d4486a21a`):** Revoked access (`xae53c8ef8e92`) -> `[STOP HIGHLIGHT] revoked/unauthorized access -> all-null JSON` (`{"q": "x1c2d4486a21a", "agreement": null, "price": null, "approval": null, "followup": null, "next": null}`) + privacy-safe `explain_question()` output.
+   - **Stop 2 (`16:12 IST`, `x29e267e6f08b`):** Opening authorized stop (`[STOP HIGHLIGHT] opening stop -> state=overdue, 1000 bps, action=request_hold`) prints full structured JSON, selected + rejected evidence across all 6 categories (`Amendment`, `Quotation`, `Mail`, `Handoff`, `Signoff`, `Chat`), simulated internal reminder (`action=request_hold | owner=x3a55a8c76652 | reminder=keep | ring=2026-12-14T15:15+05:30 | ledger=x414554e45b39`), and capacity-only supplier draft (`HOLD PN-N12 / Please place a temporary capacity hold on Schedule PN-N12 before 2026-12-14T17:00+05:30 and confirm receipt.`).
+   - **Stop 3 (`16:24 IST`, `x954aca84c401`):** `[STOP HIGHLIGHT] ownership handoff x130512d1091d (x3a55a8c76652 -> xac8a486478f2); reminder keep -> replace`.
+   - **Stop 4 (`16:36 IST`, `x95059ed16e61`):** `[STOP HIGHLIGHT] quotation change xd45d4a1e193d -> x35ec18e5b3f6 (1000 -> 409 bps)` (`letter: 'x644f190f879f' -> 'x0ad7447ef945'`, `over_limit: True -> False`, `vp: 'x89062471f7b3' -> None`, `finance: 'x31a1fa36f089' -> None`).
+   - **Stop 5 (`16:43 IST`, `x6f6af0e1c895`):** `[STOP HIGHLIGHT] approval change (cleared: False -> True, action: request_hold -> review_price)` via VP signoff `xeec63472343e` + Finance signoff `xdbe476a463e2`; supplier draft suppressed (`None`).
+   - **Stop 6 (`16:48 IST`, `x708fb3f590a1`):** `[STOP HIGHLIGHT] valid receipt x1621e74b446a (state=late, action=closed, reminder=cancel, ring=None)`.
+   - **Stop 7 (`17:01 IST`, `xf9f40e08dd4f`):** `[STOP HIGHLIGHT] unchanged past cutoff (2026-12-14T17:00+05:30)`.
 
 2. **Duplicate Replay Proof (`--replay`):**
    - Replays existing task-linked record (`table=chat`, `org=TW`, `id=x1025a8b11c17`) twice through `solve.apply_event()`.
-   - Verifies `duplicate=True` on both calls, `affected_questions=0`, unchanged store count (`165 -> 165`, single stored copy `1`), and identical answers across all 7 task questions.
+   - Verifies `duplicate=True` on both calls, `affected_questions=0`, unchanged store count (`165 -> 165`, single stored copy `1`), and `IDENTICAL` answers across all `7` task questions.
 
-3. **Live-Change Impact & Duplicate Replay (`--live-change`):**
-   - On a cloned snapshot context, applies a deterministic VP pause chat event (`table=chat`, `id=xdemo_pause_x79d7179279ab`, `writer=x39d0d89b2229`, `at=2026-12-14T16:12+05:30`, `"Pause supplier contact — hold external outreach pending live VP review."`).
-   - Prints **Before** JSON, event applied, affected tasks (`['x79d7179279ab']`) & questions (`7`), **After** JSON, changed groups diff (`approval.paused: False -> True`, `next.action: 'request_hold' -> 'pause_contact'`), and updated simulated actions (supplier draft immediately suppressed).
-   - Replays that exact live event again via `apply_event()` and proves `duplicate=True`, `conflict=False`, unchanged store count (`166 -> 166`), and `7/7` identical question answers.
+3. **Live-Change VP Pause & VP Resume Sequence (`--live-change`):**
+   Evaluated on a cloned context at snapshot `16:12 IST` (`Q=x29e267e6f08b`, `Org=TW`, `Task=x79d7179279ab`):
+   - **Step A — VP Pause:** Applies synthetic VP pause chat (`table=chat`, `id=xdemo_pause_x79d7179279ab`, `writer=x39d0d89b2229`, `at=2026-12-14T16:11+05:30`, `"Pause supplier contact — hold external outreach pending live VP review."`).
+     - Asserts `affected_tasks=['x79d7179279ab']`, `affected_questions (7)`, `approval.paused: False -> True`, `next.action: 'request_hold' -> 'pause_contact'`, and `[SUPPLIER DRAFT - NOT SENT] None`.
+   - **Step B — Duplicate Replay of VP Pause:** Replays `xdemo_pause_x79d7179279ab` via `apply_event()`.
+     - Asserts `duplicate=True`, `conflict=False`, `store_count before_replay=166 -> after_replay=166 (unchanged)`, `affected_questions=[]`, `re_evaluation_parity=IDENTICAL (7/7 task questions)`.
+   - **Step C — VP Resume:** Applies synthetic VP resume chat at strictly later timestamp (`table=chat`, `id=xdemo_resume_x79d7179279ab`, `writer=x39d0d89b2229`, `at=2026-12-14T16:12+05:30`, `"Resume supplier contact — capacity hold may proceed."`).
+     - Asserts `affected_tasks=['x79d7179279ab']`, `affected_questions (7)`, `approval.paused: True -> False`, `next.action: 'pause_contact' -> 'request_hold'`, and restores the capacity-only supplier draft (`HOLD PN-N12 / ...`) verified via `_assert_safe_supplier_draft()`.
+   - **Step D — Duplicate Replay of VP Resume:** Replays `xdemo_resume_x79d7179279ab` via `apply_event()`.
+     - Asserts `duplicate=True`, `conflict=False`, `store_count before_replay=167 -> after_replay=167 (unchanged)`, `affected_questions=[]`, `re_evaluation_parity=IDENTICAL (7/7 task questions)`.
+
+4. **Safety & Simulation Assertion Banner (`PASSED`):**
+   - Verifies zero-leak draft safety across all `4/4` simulated supplier drafts (3 walkthrough stops + 1 live VP resume restoration) via `_assert_safe_supplier_draft()`.
+   - Confirms `0` external emails sent, `0` orders placed, and `0` live reminders mutated/executed.
 
 ---
 

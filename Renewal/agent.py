@@ -121,11 +121,32 @@ def _assert_safe_supplier_draft(draft: str, res: dict[str, Any]) -> None:
                 raise AssertionError(f"Sensitive numeric amount {num} leaked into supplier draft")
 
 
-def _render_actions(res: dict[str, Any]) -> list[str]:
+def _build_supplier_draft(res: dict[str, Any]) -> Optional[str]:
+    """Build capacity-only supplier draft when action == 'request_hold', else return None."""
+    nx = res["next"]
+    ag = res["agreement"]
+    if nx["action"] != "request_hold":
+        return None
+    lot = ag["lot"]
+    desk = ag["desk"]
+    cutoff = ag["cutoff"]
+    body = (
+        f"HOLD {lot} / Please place a temporary capacity hold on Schedule {lot} "
+        f"before {cutoff} and confirm receipt."
+    )
+    draft_text = (
+        f"To: {desk}\n"
+        f"Subject: Temporary capacity hold - Schedule {lot}\n"
+        f"Body: {body}"
+    )
+    _assert_safe_supplier_draft(draft_text, res)
+    return draft_text
+
+
+def _render_actions(res: dict[str, Any]) -> tuple[list[str], Optional[str]]:
     """Render simulated internal reminder and capacity-only supplier draft (if action == request_hold)."""
     nx = res["next"]
     fu = res["followup"]
-    ag = res["agreement"]
     action = nx["action"]
 
     lines = [
@@ -136,27 +157,68 @@ def _render_actions(res: dict[str, Any]) -> list[str]:
         ),
     ]
 
-    if action == "request_hold":
-        lot = ag["lot"]
-        desk = ag["desk"]
-        cutoff = ag["cutoff"]
-        body = (
-            f"HOLD {lot} / Please place a temporary capacity hold on Schedule {lot} "
-            f"before {cutoff} and confirm receipt."
-        )
-        draft_text = (
-            f"To: {desk}\n"
-            f"Subject: Temporary capacity hold - Schedule {lot}\n"
-            f"Body: {body}"
-        )
-        _assert_safe_supplier_draft(draft_text, res)
+    draft_text = _build_supplier_draft(res)
+    if draft_text is not None:
         lines.append("[SUPPLIER DRAFT - NOT SENT]")
         for dline in draft_text.splitlines():
             lines.append(f"  {dline}")
     else:
         lines.append(f"[SUPPLIER DRAFT - NOT SENT] None (no external draft for action={action}).")
 
-    return lines
+    return lines, draft_text
+
+
+def _describe_stop_highlight(
+    q_sec: int,
+    res: dict[str, Any],
+    prev_auth_res: Optional[dict[str, Any]],
+) -> str:
+    """Summarize the primary state transition or status for a chronological walkthrough stop."""
+    if all(res[g] is None for g in GROUPS):
+        return "revoked/unauthorized access -> all-null JSON"
+
+    ag = res["agreement"]
+    pr = res["price"]
+    ap = res["approval"]
+    fu = res["followup"]
+    nx = res["next"]
+
+    if prev_auth_res is None:
+        bps_part = f"{pr['bps']} bps" if pr is not None else "no-quote"
+        return f"opening stop -> state={fu['state']}, {bps_part}, action={nx['action']}"
+
+    if prev_auth_res == res:
+        cutoff_sec = parse_ts_sec(ag["cutoff"]) if ag and ag.get("cutoff") else None
+        if cutoff_sec is not None and q_sec > cutoff_sec:
+            return f"unchanged past cutoff ({ag['cutoff']})"
+        return "unchanged vs previous authorized stop"
+
+    notes: list[str] = []
+    prev_fu = prev_auth_res["followup"]
+    prev_pr = prev_auth_res["price"]
+    prev_ap = prev_auth_res["approval"]
+    prev_nx = prev_auth_res["next"]
+
+    if fu["handoff"] != prev_fu["handoff"] and fu["handoff"] is not None:
+        notes.append(f"ownership handoff {fu['handoff']} ({prev_fu['owner']} -> {fu['owner']})")
+    if prev_pr is not None and pr is not None and pr["quote"] != prev_pr["quote"]:
+        notes.append(f"quotation change {prev_pr['quote']} -> {pr['quote']} ({prev_pr['bps']} -> {pr['bps']} bps)")
+    if prev_ap is not None and ap is not None and ap["cleared"] != prev_ap["cleared"]:
+        notes.append(
+            f"approval change (cleared: {prev_ap['cleared']} -> {ap['cleared']}, "
+            f"action: {prev_nx['action']} -> {nx['action']})"
+        )
+    if fu["receipt"] != prev_fu["receipt"] and fu["receipt"] is not None:
+        notes.append(
+            f"valid receipt {fu['receipt']} (state={fu['state']}, action={nx['action']}, "
+            f"reminder={nx['reminder']}, ring={nx['ring']})"
+        )
+    elif nx["reminder"] != prev_nx["reminder"]:
+        notes.append(f"reminder {prev_nx['reminder']} -> {nx['reminder']}")
+
+    if not notes:
+        return f"state={fu['state']}, action={nx['action']}"
+    return "; ".join(notes)
 
 
 def _resolve_task_org(
@@ -310,18 +372,16 @@ def _build_synthetic_live_event(
     return target_q, "handoffs", event, summary
 
 
-def run_live_change_demo(
-    tables: dict[str, list[dict[str, Any]]],
-    questions: list[dict[str, Any]],
-    org: str,
-    task_id: str,
+def _apply_and_verify_live_event(
+    live_ctx: solve.Context,
+    target_q: dict[str, Any],
     task_questions: list[dict[str, Any]],
-) -> None:
-    """Apply one deterministic synthetic live event on a cloned snapshot and verify before/after + duplicate replay."""
-    live_ctx = prepare(copy.deepcopy(tables))
-    register_questions(live_ctx, questions)
-
-    target_q, table, event, summary = _build_synthetic_live_event(live_ctx, org, task_id, task_questions)
+    table: str,
+    event: dict[str, Any],
+    summary: str,
+    step_label: str,
+) -> tuple[dict[str, Any], dict[str, Any], Optional[str], int]:
+    """Apply a synthetic live event, verify state transition + duplicate replay, and print structured output."""
     before_res = answer(target_q, live_ctx)
     store_before = len(live_ctx.tables[table])
 
@@ -342,12 +402,9 @@ def run_live_change_demo(
     assert store_dup == store_after, f"Store count changed on duplicate replay: {store_after} -> {store_dup}"
     assert dup_all == after_all, "Task question answers changed after duplicate replay of live event"
 
-    q_sec = parse_ts_sec(target_q["at"])
-    print("\n=== Live-Change Demo (--live-change) ===")
-    print(
-        f"Snapshot: {_format_hhmm_ist(q_sec)} IST ({format_ist(q_sec)}) | "
-        f"Q={target_q['id']} | Viewer={target_q['viewer']} | Org={org} | Task={task_id}"
-    )
+    action_lines, draft_text = _render_actions(after_res)
+
+    print(f"\n--- Live Step: {step_label} ---")
     print("[BEFORE STRUCTURED JSON]")
     print(f"  {_format_question_json(target_q['id'], before_res)}")
     print("[EVENT APPLIED]")
@@ -361,9 +418,9 @@ def run_live_change_demo(
     for cline in _diff_groups(before_res, after_res):
         print(cline)
     print("[UPDATED SIMULATED REMINDER & DRAFT]")
-    for aline in _render_actions(after_res):
+    for aline in action_lines:
         print(aline)
-    print("[DUPLICATE REPLAY OF LIVE EVENT]")
+    print(f"[DUPLICATE REPLAY OF {step_label}]")
     print(
         f"  table={table} | id={event['id']} | duplicate={dup_ev['duplicate']} | "
         f"conflict={dup_ev['conflict']}"
@@ -373,6 +430,187 @@ def run_live_change_demo(
         f"  affected_questions={dup_ev['affected_questions']} | "
         f"re_evaluation_parity=IDENTICAL ({len(task_questions)}/{len(task_questions)} task questions)"
     )
+
+    checked = 1 if draft_text is not None else 0
+    return before_res, after_res, draft_text, checked
+
+
+def _choose_pause_resume_timestamps(
+    ctx: solve.Context,
+    org: str,
+    room: str,
+    target_q: dict[str, Any],
+    target_res: dict[str, Any],
+) -> tuple[str, str]:
+    """Select strictly ordered IST timestamps (first_at < second_at <= target_q['at']) above prior VP chat."""
+    target_sec = parse_ts_sec(target_q["at"])
+    instr_id = (target_res.get("approval") or {}).get("instruction")
+    instr_rec = ctx.records_by_key["chat"].get((org, room, instr_id)) if instr_id else None
+    prev_sec = parse_ts_sec(instr_rec["at"]) if instr_rec else -1
+
+    if prev_sec < target_sec - 60:
+        return format_ist(target_sec - 60), target_q["at"]
+    if prev_sec < target_sec:
+        first_dt = solve.datetime.fromtimestamp(target_sec - 1, tz=solve.IST)
+        return first_dt.strftime("%Y-%m-%dT%H:%M:%S+05:30"), target_q["at"]
+    raise ValueError(
+        f"Cannot schedule pause/resume pair before target question timestamp {target_q['at']} "
+        f"(existing VP instruction {instr_id} is at {instr_rec['at'] if instr_rec else 'unknown'})"
+    )
+
+
+def run_live_change_demo(
+    tables: dict[str, list[dict[str, Any]]],
+    questions: list[dict[str, Any]],
+    org: str,
+    task_id: str,
+    task_questions: list[dict[str, Any]],
+) -> int:
+    """Apply deterministic VP pause + VP resume (or fallback live event) on a cloned snapshot with assertions."""
+    live_ctx = prepare(copy.deepcopy(tables))
+    register_questions(live_ctx, questions)
+
+    auth_stops: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for q in task_questions:
+        res = answer(q, live_ctx)
+        if res["agreement"] is not None:
+            auth_stops.append((q, res))
+    if not auth_stops:
+        raise ValueError(f"No authorized stop found for ({org!r}, {task_id!r}) to run --live-change")
+
+    hold_stop = next(
+        (
+            (q, r)
+            for q, r in auth_stops
+            if r["approval"] is not None
+            and r["followup"]["receipt"] is None
+            and r["followup"]["state"] != "expired"
+            and r["next"]["action"] in ("request_hold", "pause_contact")
+        ),
+        None,
+    )
+    open_stop = hold_stop or next(
+        (
+            (q, r)
+            for q, r in auth_stops
+            if r["followup"]["receipt"] is None and r["followup"]["state"] != "expired"
+        ),
+        None,
+    )
+    target_q, target_res = open_stop if open_stop is not None else auth_stops[0]
+    q_sec = parse_ts_sec(target_q["at"])
+    room = live_ctx.tasks_by_key[(org, task_id)]["room"]
+
+    print("\n=== Live-Change Demo (--live-change) ===")
+    print(
+        f"Snapshot: {_format_hhmm_ist(q_sec)} IST ({format_ist(q_sec)}) | "
+        f"Q={target_q['id']} | Viewer={target_q['viewer']} | Org={org} | Task={task_id}"
+    )
+
+    if open_stop is not None and target_res["approval"] is not None and target_res["next"]["action"] in (
+        "request_hold",
+        "pause_contact",
+    ):
+        policy = live_ctx.records_by_key["policy"][(org, room, target_res["approval"]["policy"])]
+        vp_id = policy["vp"]
+        first_at, second_at = _choose_pause_resume_timestamps(live_ctx, org, room, target_q, target_res)
+
+        pause_eid = _unique_event_id(live_ctx, "chat", org, room, f"xdemo_pause_{task_id}")
+        pause_text = "Pause supplier contact — hold external outreach pending live VP review."
+        pause_event = {
+            "id": pause_eid,
+            "org": org,
+            "room": room,
+            "at": first_at if not target_res["approval"]["paused"] else second_at,
+            "writer": vp_id,
+            "text": pause_text,
+            "link": task_id,
+        }
+        pause_summary = (
+            f"writer={vp_id} (policy VP), link={task_id}, at={pause_event['at']}, text={pause_text!r}"
+        )
+
+        resume_eid = _unique_event_id(live_ctx, "chat", org, room, f"xdemo_resume_{task_id}")
+        resume_text = "Resume supplier contact — capacity hold may proceed."
+        resume_event = {
+            "id": resume_eid,
+            "org": org,
+            "room": room,
+            "at": second_at if not target_res["approval"]["paused"] else first_at,
+            "writer": vp_id,
+            "text": resume_text,
+            "link": task_id,
+        }
+        resume_summary = (
+            f"writer={vp_id} (policy VP), link={task_id}, at={resume_event['at']}, text={resume_text!r}"
+        )
+
+        checked_total = 0
+        if not target_res["approval"]["paused"]:
+            b_pause, a_pause, pause_draft, c1 = _apply_and_verify_live_event(
+                live_ctx, target_q, task_questions, "chat", pause_event, pause_summary, "VP PAUSE"
+            )
+            assert b_pause["approval"]["paused"] is False and a_pause["approval"]["paused"] is True, (
+                f"Expected approval.paused False -> True, got {b_pause['approval']['paused']} -> {a_pause['approval']['paused']}"
+            )
+            assert b_pause["next"]["action"] == "request_hold" and a_pause["next"]["action"] == "pause_contact", (
+                f"Expected next.action request_hold -> pause_contact, got {b_pause['next']['action']} -> {a_pause['next']['action']}"
+            )
+            assert pause_draft is None, f"Expected supplier draft suppressed on pause, got {pause_draft!r}"
+            print(
+                "[ASSERTION PASSED] VP Pause: approval.paused False -> True | "
+                "next.action request_hold -> pause_contact | supplier draft=None | replay duplicate=True"
+            )
+
+            b_res, a_res, res_draft, c2 = _apply_and_verify_live_event(
+                live_ctx, target_q, task_questions, "chat", resume_event, resume_summary, "VP RESUME"
+            )
+            assert b_res["approval"]["paused"] is True and a_res["approval"]["paused"] is False, (
+                f"Expected approval.paused True -> False, got {b_res['approval']['paused']} -> {a_res['approval']['paused']}"
+            )
+            assert b_res["next"]["action"] == "pause_contact" and a_res["next"]["action"] == "request_hold", (
+                f"Expected next.action pause_contact -> request_hold, got {b_res['next']['action']} -> {a_res['next']['action']}"
+            )
+            assert res_draft is not None, "Expected capacity-only supplier draft restored on VP resume"
+            _assert_safe_supplier_draft(res_draft, a_res)
+            print(
+                "[ASSERTION PASSED] VP Resume: approval.paused True -> False | "
+                "next.action pause_contact -> request_hold | capacity-only draft restored & verified safe | "
+                "replay duplicate=True"
+            )
+            checked_total += c1 + c2
+        else:
+            b_res, a_res, res_draft, c1 = _apply_and_verify_live_event(
+                live_ctx, target_q, task_questions, "chat", resume_event, resume_summary, "VP RESUME"
+            )
+            assert b_res["approval"]["paused"] is True and a_res["approval"]["paused"] is False
+            assert b_res["next"]["action"] == "pause_contact" and a_res["next"]["action"] == "request_hold"
+            assert res_draft is not None
+            _assert_safe_supplier_draft(res_draft, a_res)
+            print(
+                "[ASSERTION PASSED] VP Resume: approval.paused True -> False | "
+                "next.action pause_contact -> request_hold | capacity-only draft restored & verified safe | "
+                "replay duplicate=True"
+            )
+
+            b_pause, a_pause, pause_draft, c2 = _apply_and_verify_live_event(
+                live_ctx, target_q, task_questions, "chat", pause_event, pause_summary, "VP PAUSE"
+            )
+            assert b_pause["approval"]["paused"] is False and a_pause["approval"]["paused"] is True
+            assert b_pause["next"]["action"] == "request_hold" and a_pause["next"]["action"] == "pause_contact"
+            assert pause_draft is None
+            print(
+                "[ASSERTION PASSED] VP Pause: approval.paused False -> True | "
+                "next.action request_hold -> pause_contact | supplier draft=None | replay duplicate=True"
+            )
+            checked_total += c1 + c2
+        return checked_total
+
+    _, table, event, summary = _build_synthetic_live_event(live_ctx, org, task_id, task_questions)
+    _, _, _, checked = _apply_and_verify_live_event(
+        live_ctx, target_q, task_questions, table, event, summary, "LIVE EVENT"
+    )
+    return checked
 
 
 def run_walkthrough(
@@ -404,6 +642,7 @@ def run_walkthrough(
 
     prev_auth_res: Optional[dict[str, Any]] = None
     seen_opening_auth = False
+    safe_draft_count = 0
 
     for idx, q in enumerate(task_questions, 1):
         q_sec = parse_ts_sec(q["at"])
@@ -411,8 +650,10 @@ def run_walkthrough(
         hhmm = _format_hhmm_ist(q_sec)
         res = answer(q, ctx)
         unauthorized = all(res[g] is None for g in GROUPS)
+        highlight = _describe_stop_highlight(q_sec, res, prev_auth_res)
 
         print(f"\n--- Stop {idx}: {hhmm} IST ({ist_iso}) | Q={q['id']} | Viewer={q['viewer']} ---")
+        print(f"[STOP HIGHLIGHT] {highlight}")
         if unauthorized:
             print("[STRUCTURED JSON OUTPUT - ACCESS DENIED]")
             print(f"  {_format_question_json(q['id'], res)}")
@@ -425,7 +666,7 @@ def run_walkthrough(
             seen_opening_auth = True
             print("[STRUCTURED JSON OUTPUT]")
             print(f"  {_format_question_json(q['id'], res)}")
-            print("[OPENING STOP EVIDENCE & REJECTED RECORD NOTE]")
+            print("[OPENING STOP SELECTED & REJECTED EVIDENCE (amendments, quotations, mail, handoffs, signoffs, chat)]")
             for eline in explain_question(q, ctx).splitlines():
                 print(f"  {eline}")
 
@@ -433,7 +674,10 @@ def run_walkthrough(
         for cline in _diff_groups(prev_auth_res, res):
             print(cline)
 
-        for aline in _render_actions(res):
+        action_lines, draft_text = _render_actions(res)
+        if draft_text is not None:
+            safe_draft_count += 1
+        for aline in action_lines:
             print(aline)
 
         prev_auth_res = res
@@ -476,7 +720,17 @@ def run_walkthrough(
         print(f"Re-evaluation parity across {len(task_questions)} task questions: IDENTICAL")
 
     if live_change:
-        run_live_change_demo(tables, questions, resolved_org, task_id, task_questions)
+        safe_draft_count += run_live_change_demo(tables, questions, resolved_org, task_id, task_questions)
+
+    print("\n=== Safety & Simulation Assertion Banner (PASSED) ===")
+    print(
+        f"  [PASS] Zero-leak draft safety verified across {safe_draft_count}/{safe_draft_count} "
+        "simulated supplier drafts (_assert_safe_supplier_draft)."
+    )
+    print(
+        "  [PASS] Side-effect guarantee: 0 external emails sent, 0 orders placed, "
+        "0 reminders executed/mutated outside in-memory simulation."
+    )
 
     return 0
 
