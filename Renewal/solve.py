@@ -109,24 +109,211 @@ def _round_bps(increase: int, current: int) -> int:
     return -((2 * (-num) + den) // (2 * den))
 
 
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+_ENVELOPE_KEYS = frozenset({"id", "org", "room", "at", "kind", "status", "state", "delivery"})
+_EMAIL_SCRUB_RE = re.compile(r"\S+@\S+")
+_INR_SCRUB_RE = re.compile(r"INR\s*[0-9,]+", re.IGNORECASE)
+_SENSITIVE_JSON_VAL_RE = re.compile(
+    r'("(?:text|body|note|subject|title|summary|email|sender|to|name|lot|files|'
+    r'max_bps|year_one_limit|source|parent|docket|quote|link|writer|by|owner|viewer)"\s*:\s*)'
+    r'(?:"(?:\\.|[^"\\])*"|"(?:\\.|[^"\\])*$)'
+)
+
+
+class LoadedTables(dict):
+    """dict[str, list[dict[str, Any]]] carrying quarantine entries and 1-based physical line numbers."""
+
+    def __init__(
+        self,
+        data: Optional[dict[str, list[dict[str, Any]]]] = None,
+        *,
+        quarantine: Optional[list[dict[str, Any]]] = None,
+        line_numbers: Optional[dict[str, list[int]]] = None,
+    ) -> None:
+        super().__init__(data or {})
+        self.quarantine: list[dict[str, Any]] = [dict(e) for e in quarantine] if quarantine is not None else []
+        self.line_numbers: dict[str, list[int]] = (
+            {k: list(v) for k, v in line_numbers.items()} if line_numbers is not None else {}
+        )
+
+
+class LoadedQuestions(list):
+    """list[dict[str, Any]] carrying quarantine entries and 1-based physical line numbers."""
+
+    def __init__(
+        self,
+        items: Optional[list[dict[str, Any]]] = None,
+        *,
+        quarantine: Optional[list[dict[str, Any]]] = None,
+        line_numbers: Optional[list[int]] = None,
+    ) -> None:
+        super().__init__(items or ())
+        self.quarantine: list[dict[str, Any]] = [dict(e) for e in quarantine] if quarantine is not None else []
+        self.line_numbers: list[int] = list(line_numbers) if line_numbers is not None else []
+
+
+def _scrub_text(text: str) -> str:
+    """Scrub email addresses and INR monetary amounts from arbitrary text."""
+    text = _INR_SCRUB_RE.sub("INR <redacted>", text)
+    return _EMAIL_SCRUB_RE.sub("<redacted_email>", text)
+
+
+def _safe_raw_preview(raw_or_rec: Any, table: Optional[str] = None) -> str:
+    """Produce a privacy-safe <= 120-char preview of a raw JSONL line or parsed record."""
+    if isinstance(raw_or_rec, dict):
+        safe_dict: dict[str, Any] = {}
+        for k, v in raw_or_rec.items():
+            key_str = str(k)
+            if key_str in _ENVELOPE_KEYS:
+                if isinstance(v, str):
+                    sv = _scrub_text(re.sub(r"\s+", " ", v).strip())
+                    if len(sv) > 40:
+                        sv = sv[:37] + "..."
+                    safe_dict[key_str] = sv
+                elif v is None or isinstance(v, bool) or (isinstance(v, int) and len(str(v)) <= 40):
+                    safe_dict[key_str] = v
+                else:
+                    safe_dict[key_str] = "<redacted>"
+            else:
+                safe_dict[key_str] = "<redacted>"
+        preview = json.dumps(safe_dict, ensure_ascii=True, separators=(",", ":"))
+    else:
+        if isinstance(raw_or_rec, bytes):
+            text = raw_or_rec.decode("utf-8", errors="replace")
+        elif isinstance(raw_or_rec, str):
+            text = raw_or_rec
+        else:
+            text = repr(raw_or_rec)
+        text = re.sub(r"\s+", " ", text).strip()
+        text = _SENSITIVE_JSON_VAL_RE.sub(r'\1"<redacted>"', text)
+        preview = _scrub_text(text)
+
+    if len(preview) > 120:
+        return preview[:117] + "..."
+    return preview
+
+
+def _make_quarantine_entry(
+    table: Optional[str],
+    raw_or_rec: Any,
+    reason: str,
+    *,
+    line_no: Optional[int] = None,
+) -> dict[str, Any]:
+    rid = raw_or_rec.get("id") if isinstance(raw_or_rec, dict) else None
+    org = raw_or_rec.get("org") if isinstance(raw_or_rec, dict) else None
+    safe_reason = _scrub_text(reason)
+    if len(safe_reason) > 200:
+        safe_reason = safe_reason[:197] + "..."
+    return {
+        "table": table,
+        "line": line_no,
+        "reason": safe_reason,
+        "raw_preview": _safe_raw_preview(raw_or_rec, table),
+        "id": rid if isinstance(rid, str) and rid else None,
+        "org": org if isinstance(org, str) and org else None,
+    }
+
+
+def _read_jsonl_checked(
+    path: Path,
+    *,
+    table: Optional[str] = None,
+    strict: bool = True,
+) -> tuple[list[dict[str, Any]], list[int], list[dict[str, Any]]]:
+    """Read JSONL file, handling UTF-8 BOM and optionally quarantining malformed lines."""
     rows: list[dict[str, Any]] = []
-    with path.open(encoding="utf-8") as fh:
-        for line in fh:
-            if line.strip():
-                rows.append(json.loads(line))
+    line_numbers: list[int] = []
+    quarantine: list[dict[str, Any]] = []
+
+    if strict:
+        with path.open("r", encoding="utf-8-sig") as fh:
+            for line_no, line in enumerate(fh, 1):
+                if not line.strip():
+                    continue
+                obj = json.loads(line)
+                if not isinstance(obj, dict):
+                    raise ValueError(
+                        f"Expected JSON object in {path.name}:{line_no}, got {type(obj).__name__}"
+                    )
+                rows.append(obj)
+                line_numbers.append(line_no)
+        return rows, line_numbers, quarantine
+
+    with path.open("rb") as fh:
+        for line_no, raw_line in enumerate(fh, 1):
+            encoding = "utf-8-sig" if line_no == 1 else "utf-8"
+            try:
+                text = raw_line.decode(encoding)
+            except UnicodeDecodeError as exc:
+                quarantine.append(
+                    _make_quarantine_entry(
+                        table,
+                        raw_line,
+                        f"unicode_decode_error: {exc.reason}",
+                        line_no=line_no,
+                    )
+                )
+                continue
+
+            stripped = text.strip()
+            if not stripped:
+                continue
+
+            try:
+                obj = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                quarantine.append(
+                    _make_quarantine_entry(
+                        table,
+                        stripped,
+                        f"json_decode_error: {exc.msg}",
+                        line_no=line_no,
+                    )
+                )
+                continue
+
+            if not isinstance(obj, dict):
+                quarantine.append(
+                    _make_quarantine_entry(
+                        table,
+                        stripped,
+                        f"non_dict_json: {type(obj).__name__}",
+                        line_no=line_no,
+                    )
+                )
+                continue
+
+            rows.append(obj)
+            line_numbers.append(line_no)
+
+    return rows, line_numbers, quarantine
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    rows, _, _ = _read_jsonl_checked(path, strict=True)
     return rows
 
 
-def load_tables(folder: str | Path) -> dict[str, list[dict[str, Any]]]:
+def load_tables(folder: str | Path, *, strict: bool = True) -> LoadedTables:
     """Load all 10 input JSONL tables from folder."""
     base = Path(folder)
-    return {name: _read_jsonl(base / f"{name}.jsonl") for name in TABLES}
+    data: dict[str, list[dict[str, Any]]] = {}
+    line_numbers: dict[str, list[int]] = {}
+    quarantine: list[dict[str, Any]] = []
+    for name in TABLES:
+        rows, lines, q_entries = _read_jsonl_checked(base / f"{name}.jsonl", table=name, strict=strict)
+        data[name] = rows
+        line_numbers[name] = lines
+        quarantine.extend(q_entries)
+    return LoadedTables(data, quarantine=quarantine, line_numbers=line_numbers)
 
 
-def load_questions(folder: str | Path) -> list[dict[str, Any]]:
+def load_questions(folder: str | Path, *, strict: bool = True) -> LoadedQuestions:
     """Load questions.jsonl from folder."""
-    return _read_jsonl(Path(folder) / "questions.jsonl")
+    rows, lines, q_entries = _read_jsonl_checked(
+        Path(folder) / "questions.jsonl", table="questions", strict=strict
+    )
+    return LoadedQuestions(rows, quarantine=q_entries, line_numbers=lines)
 
 
 _TABLE_SET = frozenset(TABLES)
@@ -223,6 +410,13 @@ class Context:
     questions_by_task: dict[tuple[str, str], list[dict[str, Any]]] = field(
         default_factory=lambda: defaultdict(list)
     )
+
+    strict: bool = True
+    quarantine: list[dict[str, Any]] = field(default_factory=list)
+    fail_closed_global: bool = False
+    fail_closed_orgs: set[str] = field(default_factory=set)
+    fail_closed_rooms: set[tuple[str, str]] = field(default_factory=set)
+    fail_closed_tasks: set[tuple[str, str]] = field(default_factory=set)
 
 
 def _require_nonempty_str(rec: dict[str, Any], field_name: str) -> str:
@@ -481,20 +675,222 @@ def _index_record(
         bisect.insort(sb, item) if sort_buckets else sb.append(item)
 
 
-def prepare(tables: dict[str, list[dict[str, Any]]]) -> Context:
+def _is_nonempty_str(val: Any) -> bool:
+    return isinstance(val, str) and bool(val)
+
+
+def _mark_fail_closed(
+    ctx: Context,
+    table: Optional[str],
+    rec: Any,
+    existing_rec: Optional[dict[str, Any]] = None,
+) -> None:
+    """Mark the tightest valid authority scope fail-closed in ctx."""
+    if not isinstance(rec, dict):
+        ctx.fail_closed_global = True
+        return
+
+    org = rec.get("org")
+    if not _is_nonempty_str(org):
+        ctx.fail_closed_global = True
+        return
+
+    if table not in _TABLE_SET or table == "staff":
+        ctx.fail_closed_orgs.add(org)
+        return
+
+    room = rec.get("room")
+    if table == "tasks":
+        rid = rec.get("id")
+        if _is_nonempty_str(rid):
+            ctx.fail_closed_tasks.add((org, rid))
+        elif _is_nonempty_str(room):
+            ctx.fail_closed_rooms.add((org, room))
+        else:
+            ctx.fail_closed_orgs.add(org)
+        return
+
+    if table in ("handoffs", "reminders"):
+        if existing_rec is not None:
+            old_task = existing_rec.get("task")
+            if _is_nonempty_str(old_task):
+                ctx.fail_closed_tasks.add((org, old_task))
+        new_task = rec.get("task")
+        if _is_nonempty_str(new_task):
+            ctx.fail_closed_tasks.add((org, new_task))
+        elif _is_nonempty_str(room):
+            ctx.fail_closed_rooms.add((org, room))
+        else:
+            ctx.fail_closed_orgs.add(org)
+        return
+
+    if table == "chat":
+        if existing_rec is not None:
+            old_link = existing_rec.get("link")
+            new_link = rec.get("link")
+            if _is_nonempty_str(old_link) and _is_nonempty_str(new_link):
+                ctx.fail_closed_tasks.add((org, old_link))
+                ctx.fail_closed_tasks.add((org, new_link))
+                return
+        if _is_nonempty_str(room):
+            ctx.fail_closed_rooms.add((org, room))
+        else:
+            ctx.fail_closed_orgs.add(org)
+        return
+
+    if _is_nonempty_str(room):
+        ctx.fail_closed_rooms.add((org, room))
+    else:
+        ctx.fail_closed_orgs.add(org)
+
+
+def _affected_for_quarantine(
+    ctx: Context,
+    table: Optional[str],
+    rec: Any,
+    existing_rec: Optional[dict[str, Any]] = None,
+) -> tuple[list[str], list[str]]:
+    """Compute affected task IDs and question IDs for a quarantined event."""
+    if ctx.fail_closed_global or not isinstance(rec, dict) or not _is_nonempty_str(rec.get("org")):
+        tasks = list(dict.fromkeys([tid for (_, tid) in ctx.tasks_by_key] + [tid for (_, tid) in ctx.questions_by_task]))
+        questions = [q["id"] for q_list in ctx.questions_by_task.values() for q in q_list]
+        return tasks, questions
+
+    org = rec["org"]
+    room = rec.get("room")
+
+    def _org_all() -> tuple[list[str], list[str]]:
+        tids = list(
+            dict.fromkeys(
+                list(ctx.tasks_by_org.get(org, ()))
+                + [tid for (q_org, tid) in ctx.questions_by_task if q_org == org]
+            )
+        )
+        qids = [q["id"] for (q_org, _), q_list in ctx.questions_by_task.items() if q_org == org for q in q_list]
+        return tids, qids
+
+    if table not in _TABLE_SET or table == "staff":
+        return _org_all()
+
+    affected_tasks: list[str] = []
+    if table == "tasks":
+        rid = rec.get("id")
+        if _is_nonempty_str(rid):
+            affected_tasks = [rid]
+        elif _is_nonempty_str(room):
+            affected_tasks = list(ctx.tasks_by_room.get((org, room), ()))
+        else:
+            return _org_all()
+    elif table in ("handoffs", "reminders"):
+        tids: list[str] = []
+        if existing_rec is not None and _is_nonempty_str(existing_rec.get("task")):
+            tids.append(existing_rec["task"])
+        new_task = rec.get("task")
+        if _is_nonempty_str(new_task):
+            tids.append(new_task)
+        elif _is_nonempty_str(room):
+            tids.extend(ctx.tasks_by_room.get((org, room), ()))
+        else:
+            return _org_all()
+        affected_tasks = list(dict.fromkeys(tids))
+    elif table == "chat":
+        if (
+            existing_rec is not None
+            and _is_nonempty_str(existing_rec.get("link"))
+            and _is_nonempty_str(rec.get("link"))
+        ):
+            affected_tasks = list(dict.fromkeys([existing_rec["link"], rec["link"]]))
+        elif _is_nonempty_str(room):
+            affected_tasks = list(ctx.tasks_by_room.get((org, room), ()))
+        else:
+            return _org_all()
+    else:
+        if _is_nonempty_str(room):
+            affected_tasks = list(ctx.tasks_by_room.get((org, room), ()))
+        else:
+            return _org_all()
+
+    affected_questions = [
+        q["id"]
+        for tid in affected_tasks
+        for q in ctx.questions_by_task.get((org, tid), ())
+    ]
+    return affected_tasks, affected_questions
+
+
+def _is_fail_closed(context: Context, org: str, task_id: str) -> bool:
+    if context.fail_closed_global or org in context.fail_closed_orgs or (org, task_id) in context.fail_closed_tasks:
+        return True
+    task = context.tasks_by_key.get((org, task_id))
+    if task is not None and (org, task["room"]) in context.fail_closed_rooms:
+        return True
+    return False
+
+
+def _dedupe_tables_tolerant(
+    tables: dict[str, list[dict[str, Any]]],
+) -> tuple[dict[str, list[dict[str, Any]]], Context]:
+    """Validate and deduplicate tables tolerantly, returning clean tables and fail-closed guard Context."""
+    ctx = prepare(tables, strict=False)
+    return ctx.tables, ctx
+
+
+def format_answer_row(qid: str, res: dict[str, Any]) -> str:
+    """Serialize a single question's answer dictionary into a JSONL line."""
+    return json.dumps({"q": qid, **{g: res[g] for g in GROUPS}}, allow_nan=False)
+
+
+def prepare(tables: dict[str, list[dict[str, Any]]], *, strict: bool = True) -> Context:
     """Deduplicate by composite key, pre-parse timestamps and fields, and build sorted index buckets."""
-    ctx = Context()
+    ctx = Context(strict=strict)
+    if not strict and isinstance(tables, LoadedTables) and tables.quarantine:
+        for q_entry in tables.quarantine:
+            ctx.quarantine.append(dict(q_entry))
+            if q_entry.get("table") in _TABLE_SET:
+                ctx.fail_closed_global = True
+
+    line_map = tables.line_numbers if isinstance(tables, LoadedTables) else {}
+
     for table in TABLES:
         seen_keys = ctx.seen[table]
         by_key = ctx.records_by_key[table]
         dest = ctx.tables[table]
-        for rec in tables.get(table, ()):
-            staged = _stage_record(table, rec)
-            dkey = staged["dkey"]
-            if dkey in by_key:
-                if by_key[dkey] == rec:
+        lines = line_map.get(table, ())
+        for idx, rec in enumerate(tables.get(table, ())):
+            line_no = lines[idx] if idx < len(lines) else None
+            if strict:
+                staged = _stage_record(table, rec)
+                dkey = staged["dkey"]
+                if dkey in by_key:
+                    if by_key[dkey] == rec:
+                        continue
+                    raise ValueError(f"Conflicting duplicate record for ({table}, {dkey})")
+            else:
+                try:
+                    staged = _stage_record(table, rec)
+                except Exception as exc:
+                    ctx.quarantine.append(
+                        _make_quarantine_entry(table, rec, str(exc), line_no=line_no)
+                    )
+                    _mark_fail_closed(ctx, table, rec)
                     continue
-                raise ValueError(f"Conflicting duplicate record for ({table}, {dkey})")
+
+                dkey = staged["dkey"]
+                if dkey in by_key:
+                    if by_key[dkey] == rec:
+                        continue
+                    existing_rec = by_key[dkey]
+                    ctx.quarantine.append(
+                        _make_quarantine_entry(
+                            table,
+                            rec,
+                            f"conflicting_duplicate: ({table}, {dkey})",
+                            line_no=line_no,
+                        )
+                    )
+                    _mark_fail_closed(ctx, table, rec, existing_rec=existing_rec)
+                    continue
+
             seen_keys.add(dkey)
             by_key[dkey] = rec
             dest.append(rec)
@@ -525,41 +921,175 @@ def prepare(tables: dict[str, list[dict[str, Any]]]) -> Context:
     return ctx
 
 
-def register_questions(context: Context, questions: list[dict[str, Any]]) -> None:
+def register_questions(
+    context: Context,
+    questions: list[dict[str, Any]],
+    *,
+    strict: Optional[bool] = None,
+) -> None:
     """Populate context.questions_by_task[(org, task_id)] from questions."""
+    use_strict = context.strict if strict is None else strict
     qbt: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for q in questions:
+    if use_strict:
+        for q in questions:
+            qbt[(q["org"], q["task"])].append(q)
+        context.questions_by_task = qbt
+        return
+
+    if isinstance(questions, LoadedQuestions) and questions.quarantine:
+        context.quarantine.extend(dict(e) for e in questions.quarantine)
+
+    lines = questions.line_numbers if isinstance(questions, LoadedQuestions) else ()
+    for idx, q in enumerate(questions):
+        line_no = lines[idx] if idx < len(lines) else None
+        if (
+            not isinstance(q, dict)
+            or not _is_nonempty_str(q.get("id"))
+            or not _is_nonempty_str(q.get("org"))
+            or not _is_nonempty_str(q.get("task"))
+        ):
+            context.quarantine.append(
+                _make_quarantine_entry(
+                    "questions",
+                    q,
+                    "invalid_question: requires non-empty string id, org, task",
+                    line_no=line_no,
+                )
+            )
+            continue
         qbt[(q["org"], q["task"])].append(q)
     context.questions_by_task = qbt
 
 
-def apply_event(context: Context, table: str, record: dict[str, Any]) -> dict[str, Any]:
+def apply_event(
+    context: Context,
+    table: str,
+    record: dict[str, Any],
+    *,
+    strict: Optional[bool] = None,
+    line_no: Optional[int] = None,
+) -> dict[str, Any]:
     """Validate atomically, deduplicate by composite key, index, and report affected tasks/questions."""
-    if table not in _TABLE_SET:
-        raise ValueError(f"Unknown table: {table!r}")
-    if not isinstance(record, dict):
-        raise ValueError(f"Record must be a dict, got {type(record).__name__}")
+    use_strict = context.strict if strict is None else strict
 
-    rid = _require_nonempty_str(record, "id")
-    org = _require_nonempty_str(record, "org")
-    room = _require_nonempty_str(record, "room") if table != "staff" else record.get("room")
-    dkey = _record_key(table, record)
+    if use_strict:
+        if table not in _TABLE_SET:
+            raise ValueError(f"Unknown table: {table!r}")
+        if not isinstance(record, dict):
+            raise ValueError(f"Record must be a dict, got {type(record).__name__}")
 
-    by_key = context.records_by_key[table]
-    if dkey in by_key:
-        if by_key[dkey] == record:
+        rid = _require_nonempty_str(record, "id")
+        org = _require_nonempty_str(record, "org")
+        room = _require_nonempty_str(record, "room") if table != "staff" else record.get("room")
+        dkey = _record_key(table, record)
+
+        by_key = context.records_by_key[table]
+        if dkey in by_key:
+            if by_key[dkey] == record:
+                return {
+                    "duplicate": True,
+                    "conflict": False,
+                    "quarantined": False,
+                    "table": table,
+                    "id": rid,
+                    "affected_tasks": [],
+                    "affected_questions": [],
+                }
+            raise ValueError(f"Conflicting duplicate record for ({table}, {dkey})")
+
+        # Pre-parse and validate all fields locally before mutating any Context field
+        staged = _stage_record(table, record)
+    else:
+        maybe_rid = record.get("id") if isinstance(record, dict) and _is_nonempty_str(record.get("id")) else None
+        if table not in _TABLE_SET or not isinstance(record, dict):
+            reason = (
+                f"Unknown table: {table!r}"
+                if table not in _TABLE_SET
+                else f"Record must be a dict, got {type(record).__name__}"
+            )
+            context.quarantine.append(
+                _make_quarantine_entry(table, record, reason, line_no=line_no)
+            )
+            _mark_fail_closed(context, table, record)
+            affected_tasks, affected_questions = _affected_for_quarantine(context, table, record)
             return {
-                "duplicate": True,
+                "duplicate": False,
                 "conflict": False,
+                "quarantined": True,
+                "reason": reason,
                 "table": table,
-                "id": rid,
-                "affected_tasks": [],
-                "affected_questions": [],
+                "id": maybe_rid,
+                "affected_tasks": affected_tasks,
+                "affected_questions": affected_questions,
             }
-        raise ValueError(f"Conflicting duplicate record for ({table}, {dkey})")
 
-    # Pre-parse and validate all fields locally before mutating any Context field
-    staged = _stage_record(table, record)
+        rid_val = record.get("id")
+        org_val = record.get("org")
+        room_val = record.get("room")
+        has_key_fields = (
+            _is_nonempty_str(rid_val)
+            and _is_nonempty_str(org_val)
+            and (table in _ORG_SCOPED_TABLES or _is_nonempty_str(room_val))
+        )
+        if has_key_fields:
+            dkey = _record_key(table, record)
+            by_key = context.records_by_key[table]
+            if dkey in by_key:
+                existing_rec = by_key[dkey]
+                if existing_rec == record:
+                    return {
+                        "duplicate": True,
+                        "conflict": False,
+                        "quarantined": False,
+                        "table": table,
+                        "id": rid_val,
+                        "affected_tasks": [],
+                        "affected_questions": [],
+                    }
+                reason = f"conflicting_duplicate: ({table}, {dkey})"
+                context.quarantine.append(
+                    _make_quarantine_entry(table, record, reason, line_no=line_no)
+                )
+                _mark_fail_closed(context, table, record, existing_rec=existing_rec)
+                affected_tasks, affected_questions = _affected_for_quarantine(
+                    context, table, record, existing_rec=existing_rec
+                )
+                return {
+                    "duplicate": False,
+                    "conflict": True,
+                    "quarantined": True,
+                    "reason": reason,
+                    "table": table,
+                    "id": rid_val,
+                    "affected_tasks": affected_tasks,
+                    "affected_questions": affected_questions,
+                }
+
+        try:
+            staged = _stage_record(table, record)
+        except Exception as exc:
+            reason = _scrub_text(str(exc))
+            context.quarantine.append(
+                _make_quarantine_entry(table, record, reason, line_no=line_no)
+            )
+            _mark_fail_closed(context, table, record)
+            affected_tasks, affected_questions = _affected_for_quarantine(context, table, record)
+            return {
+                "duplicate": False,
+                "conflict": False,
+                "quarantined": True,
+                "reason": reason,
+                "table": table,
+                "id": maybe_rid,
+                "affected_tasks": affected_tasks,
+                "affected_questions": affected_questions,
+            }
+
+        rid = record["id"]
+        org = record["org"]
+        room = record.get("room")
+        dkey = staged["dkey"]
+        by_key = context.records_by_key[table]
 
     context.seen[table].add(dkey)
     by_key[dkey] = record
@@ -587,6 +1117,7 @@ def apply_event(context: Context, table: str, record: dict[str, Any]) -> dict[st
     return {
         "duplicate": False,
         "conflict": False,
+        "quarantined": False,
         "table": table,
         "id": rid,
         "affected_tasks": affected_tasks,
@@ -601,9 +1132,13 @@ def _latest_at(bucket: list[tuple[int, int, str, dict[str, Any]]], q_at: int) ->
 
 def answer(question: dict[str, Any], context: Context) -> dict[str, Any]:
     """Pure read-only indexed snapshot solver for a single question."""
+    if context.fail_closed_global:
+        return {g: None for g in GROUPS}
     org = question["org"]
     viewer_id = question["viewer"]
     task_id = question["task"]
+    if org in context.fail_closed_orgs or (org, task_id) in context.fail_closed_tasks:
+        return {g: None for g in GROUPS}
     q_at = parse_ts_sec(question["at"])
 
     task = context.tasks_by_key.get((org, task_id))
@@ -615,6 +1150,8 @@ def answer(question: dict[str, Any], context: Context) -> dict[str, Any]:
         return {g: None for g in GROUPS}
 
     room = task["room"]
+    if (org, room) in context.fail_closed_rooms:
+        return {g: None for g in GROUPS}
     latest_acc = _latest_at(context.access_by_room_viewer.get((org, room, viewer_id), []), q_at)
     if latest_acc is None or latest_acc.get("state") != "grant":
         return {g: None for g in GROUPS}
@@ -869,11 +1406,22 @@ def answer(question: dict[str, Any], context: Context) -> dict[str, Any]:
     }
 
 
-def answer_naive(question: dict[str, Any], deduped_tables: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+def answer_naive(
+    question: dict[str, Any],
+    deduped_tables: dict[str, list[dict[str, Any]]],
+    *,
+    context: Optional[Context] = None,
+) -> dict[str, Any]:
     """Unindexed full-list scan + per-call timestamp/regex parsing baseline."""
+    if context is not None and context.fail_closed_global:
+        return {g: None for g in GROUPS}
     org = question["org"]
     viewer_id = question["viewer"]
     task_id = question["task"]
+    if context is not None and (
+        org in context.fail_closed_orgs or (org, task_id) in context.fail_closed_tasks
+    ):
+        return {g: None for g in GROUPS}
     q_at = parse_ts_sec(question["at"])
 
     task = next((t for t in deduped_tables["tasks"] if t["org"] == org and t["id"] == task_id), None)
@@ -887,6 +1435,8 @@ def answer_naive(question: dict[str, Any], deduped_tables: dict[str, list[dict[s
         return {g: None for g in GROUPS}
 
     room = task["room"]
+    if context is not None and (org, room) in context.fail_closed_rooms:
+        return {g: None for g in GROUPS}
     acc_candidates = [
         (parse_ts_sec(a["at"]), a["id"], a)
         for a in deduped_tables["access"]
@@ -1188,6 +1738,12 @@ def explain_question(question: dict[str, Any], context: Context) -> str:
 
     res = answer(question, context)
     if res["agreement"] is None:
+        if _is_fail_closed(context, org, task_id):
+            return (
+                f"Question {question['id']} at {format_ist(q_at)}: "
+                f"Denied (fail-closed due to quarantined input in scope for org {org}). "
+                "No task details disclosed."
+            )
         return (
             f"Question {question['id']} at {format_ist(q_at)}: "
             f"Access denied or unauthorized for viewer {viewer_id} in org {org}. "
@@ -1431,29 +1987,45 @@ def explain_question(question: dict[str, Any], context: Context) -> str:
     return "\n".join(lines)
 
 
+def _log_quarantine_stderr(entries: list[dict[str, Any]]) -> None:
+    for entry in entries:
+        print(f"[quarantine] {json.dumps(entry, ensure_ascii=True)}", file=sys.stderr)
+
+
 def main() -> int:
     cli = argparse.ArgumentParser(description="WorkElate Renewal deterministic solver.")
     cli.add_argument("folder", type=Path, help="Directory containing input JSONL tables and questions.jsonl")
     cli.add_argument("--inspect", action="store_true", help="List record counts for all tables + questions and exit")
     cli.add_argument("--naive", action="store_true", help="Run unindexed full-scan baseline instead of indexed solver")
+    cli.add_argument("--tolerant", action="store_true", help="Quarantine malformed/conflicting inputs and fail-close affected scopes")
     cli.add_argument("--explain", metavar="QID", help="Print concise privacy-safe evidence trace for QID")
     cli.add_argument("-o", "--output", type=Path, default=None, help="Write JSONL output to UTF-8 file instead of stdout")
     args = cli.parse_args()
 
+    strict = not args.tolerant
+
     if args.inspect:
         for name in TABLES:
-            print(name, len(_read_jsonl(args.folder / f"{name}.jsonl")))
-        print("questions", len(load_questions(args.folder)))
+            rows_in, _, q_entries = _read_jsonl_checked(args.folder / f"{name}.jsonl", table=name, strict=strict)
+            if args.tolerant and q_entries:
+                _log_quarantine_stderr(q_entries)
+            print(name, len(rows_in))
+        questions = load_questions(args.folder, strict=strict)
+        if args.tolerant and questions.quarantine:
+            _log_quarantine_stderr(questions.quarantine)
+        print("questions", len(questions))
         print("Output fields", "q", *GROUPS)
         return 0
 
-    tables = load_tables(args.folder)
-    questions = load_questions(args.folder)
+    tables = load_tables(args.folder, strict=strict)
+    questions = load_questions(args.folder, strict=strict)
 
     if args.explain:
-        ctx = prepare(tables)
-        register_questions(ctx, questions)
-        target = next((q for q in questions if q["id"] == args.explain), None)
+        ctx = prepare(tables, strict=strict)
+        register_questions(ctx, questions, strict=strict)
+        if args.tolerant and ctx.quarantine:
+            _log_quarantine_stderr(ctx.quarantine)
+        target = next((q for q in questions if isinstance(q, dict) and q.get("id") == args.explain), None)
         if target is None:
             print(f"Question ID not found: {args.explain}", file=sys.stderr)
             return 1
@@ -1461,18 +2033,39 @@ def main() -> int:
         return 0
 
     if args.naive:
-        deduped = _dedupe_tables(tables)
-        rows = [
-            json.dumps({"q": q["id"], **{g: answer_naive(q, deduped)[g] for g in GROUPS}}, allow_nan=False)
-            for q in questions
-        ]
+        if args.tolerant:
+            deduped, guard_ctx = _dedupe_tables_tolerant(tables)
+            register_questions(guard_ctx, questions, strict=False)
+            _log_quarantine_stderr(guard_ctx.quarantine)
+        else:
+            deduped = _dedupe_tables(tables)
+            guard_ctx = None
+        ctx = None
     else:
-        ctx = prepare(tables)
-        register_questions(ctx, questions)
-        rows = [
-            json.dumps({"q": q["id"], **{g: answer(q, ctx)[g] for g in GROUPS}}, allow_nan=False)
-            for q in questions
-        ]
+        ctx = prepare(tables, strict=strict)
+        register_questions(ctx, questions, strict=strict)
+        if args.tolerant and ctx.quarantine:
+            _log_quarantine_stderr(ctx.quarantine)
+        deduped = {}
+        guard_ctx = None
+
+    rows: list[str] = []
+    if args.tolerant:
+        for q in questions:
+            qid = q.get("id") if isinstance(q, dict) else None
+            if not _is_nonempty_str(qid):
+                continue
+            try:
+                res = answer_naive(q, deduped, context=guard_ctx) if args.naive else answer(q, ctx)  # type: ignore[arg-type]
+                rows.append(format_answer_row(qid, res))
+            except Exception as exc:
+                safe_err = _scrub_text(f"{type(exc).__name__}: {exc}")
+                print(f"[tolerant] question {qid!r} error ({safe_err})", file=sys.stderr)
+                rows.append(format_answer_row(qid, {g: None for g in GROUPS}))
+    else:
+        for q in questions:
+            res = answer_naive(q, deduped) if args.naive else answer(q, ctx)  # type: ignore[arg-type]
+            rows.append(format_answer_row(q["id"], res))
 
     if args.output is not None:
         with args.output.open("w", encoding="utf-8", newline="\n") as fh:
