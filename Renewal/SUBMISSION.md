@@ -24,9 +24,15 @@
   - **Rollout (`rollout.jsonl`, 10,000-person dataset):** `1201/1201 complete | 0 missing | Correct groups 6005/6005 | 20.00/20 | PASS`
   - **Combined Score:** `1,322/1,322` questions, `6,610/6,610` decision groups, **`40.00/40 PASS`**.
 - **Automated Tests & CI Workflow:**
-  - Local `unittest` suite (`python -m unittest discover -s Renewal/tests -v` from repo root): **`83/83 PASS`** across 14 test modules covering parsing, temporal boundaries, access control, agreement/price/approval/follow-up/reminder rules, cross-org isolation, atomic `apply_event()`, duplicate/conflict detection, `utf-8-sig` BOM & `--tolerant` quarantine mode, business-rule invariance (shuffled records, duplicates, equivalent timezones, poisoned `ZZ` clones, missing `checks.jsonl`), solver parity, and CLI integration.
+  - Local stdlib `unittest` suite (`python -m unittest discover -s Renewal/tests -v` from repo root): **`83/83 PASS`** across 14 test modules covering parsing, temporal boundaries, access control, agreement/price/approval/follow-up/reminder rules, cross-org isolation, atomic `apply_event()`, duplicate/conflict detection, `utf-8-sig` BOM & `--tolerant` quarantine mode, business-rule invariance (shuffled records, duplicates, equivalent timezones, poisoned `ZZ` clones, missing `checks.jsonl`), solver parity (full 1,201-question rollout parity verified via `RENEWAL_FULL_PARITY=1`), and CLI integration.
+  - Optional isolated UI test suite (`python -m unittest Renewal/tests_ui/test_dashboard_adapter.py -v`): **`15/15 PASS`** (requires optional `Renewal/requirements-ui.txt`, isolated from stdlib-only `Renewal/tests/` `83/83 PASS`).
+  - **Optional Interactive Dashboard ([`docs/DASHBOARD_GUIDE.md`](docs/DASHBOARD_GUIDE.md)):**
+    ```bash
+    pip install -r Renewal/requirements-ui.txt
+    python -m streamlit run Renewal/dashboard.py
+    ```
   - **Checker Isolation (`checks.jsonl`):** `solve.py`, `agent.py`, and `bench.py` only load the 10 domain tables and `questions.jsonl`—`checks.jsonl` is never read by the solver. Verified by `test_fresh_folder_without_checks_jsonl_matches_reference_outputs` in [`tests/test_business_rules_matrix.py`](tests/test_business_rules_matrix.py), which copies `data/1000/renewal` and `data/10000/renewal` into temp folders omitting `checks.jsonl` and verifies byte-for-byte equality with `pilot.jsonl` and `rollout.jsonl`.
-  - Continuous verification workflow in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on `ubuntu-24.04` across Python `3.9`–`3.12` (pinned in commit `1ebb980`): executes `unittest`, regenerates pilot/rollout outputs, runs `check.py`, verifies byte-for-byte deterministic repeatability and indexed-vs-naive parity (`diff -u`), and runs the `agent.py --demo-all` smoke check. Remote CI **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)); this documentation-only update commit will require a fresh CI check on push.
+  - Continuous verification workflow in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on `ubuntu-24.04` across Python `3.9`–`3.12` (`verify` job with `RENEWAL_FULL_PARITY=1` enabled on Python `3.12` plus deterministic repeatability, indexed-vs-naive parity, `check.py`, and `agent.py --demo-all` smoke check) and a separate `frontend-smoke` job on Python `3.12` (installing `Renewal/requirements-ui.txt` and running `Renewal/tests_ui/test_dashboard_adapter.py`). Remote core CI **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)); subsequent UI and documentation commits require a fresh CI run on push.
 
 ---
 
@@ -55,7 +61,7 @@
 ### 2. Incremental event processing, idempotency & atomic safety (`apply_event`)
 - **Two-Phase Validate-Then-Commit:** `_stage_record()` validates schema, required fields, numeric types, and timestamps locally before mutating `ctx.seen`, `ctx.records_by_key`, `ctx.tables`, or any index bucket. Invalid events raise `ValueError` with zero partial state mutation.
 - **Duplicate vs. Conflict Handling:** Incoming records are compared against `ctx.records_by_key[table][dkey]`. An exact payload match returns `{"duplicate": True, "conflict": False, "affected_tasks": [], "affected_questions": []}` idempotently with zero table growth. A differing payload under the same composite key raises `ValueError` without mutating state.
-- **Minimal Invalidation Scope:** `tasks`, `handoffs`, `reminders`, and linked `chat` invalidate only the linked `task_id`; room-scoped tables (`access`, `documents`, `mail`, `policy`, `signoffs`) invalidate only `ctx.tasks_by_room[(org, room)]`; `staff` invalidates `ctx.tasks_by_org[org]`. Only `ctx.questions_by_task[(org, tid)]` for affected tasks are returned for recomputation.
+- **Conservative Scoped Invalidation:** `tasks`, `handoffs`, `reminders`, and linked `chat` invalidate only the linked `task_id`; room-scoped tables (`access`, `documents`, `mail`, `policy`, `signoffs`) invalidate only `ctx.tasks_by_room[(org, room)]`; `staff` invalidates `ctx.tasks_by_org[org]`. Only `ctx.questions_by_task[(org, tid)]` for affected tasks are returned for recomputation.
 
 ### 3. Access-control & zero-leak guarantees (`solve.py` & `agent.py`)
 - Revoked/unauthorized viewers receive all-`null` JSON (`{"q": ..., "agreement": null, "price": null, "approval": null, "followup": null, "next": null}`) and a redacted explanation (`Access denied or unauthorized for viewer ... No task details disclosed.`) with zero task, room, agreement, price, or staff disclosure.
@@ -85,9 +91,10 @@
 
 ## Performance
 
-- **Environment ([`results/benchmark_environment.json`](results/benchmark_environment.json)):**
+- **Environment ([`results/benchmark_environment.json`](results/benchmark_environment.json), snapshot `timestamp_utc: 2026-12-13T07:57:19Z`):**
   - OS: `Windows-11-10.0.26300-SP0` (`AMD64`), CPU: `Intel64 Family 6 Model 154 Stepping 3, GenuineIntel` (`12` logical CPUs)
   - Runtime: `CPython 3.12.10`, Python standard library only (zero third-party packages, zero network)
+  - *Snapshot note:* All tabulated values below correspond to the committed `Renewal/results/*.json` snapshot recorded at `2026-12-13T07:57:19Z` (`benchmark_1000.json`, `benchmark_10000.json`, `benchmark_environment.json`, `incremental_benchmark.json`). Re-running `python Renewal/bench.py` updates `Renewal/results/*.json` with fresh wall-clock measurements and `timestamp_utc` under current machine load.
 - **Baseline vs. Entry:**
   - `Baseline`: `_dedupe_tables + answer_naive` in `solve.py` (deduplicates tables, scans records linearly per question).
   - `Entry`: `prepare + register_questions + answer` in `solve.py` (builds `(org, room)` / `(org, task)` inverted indices once and tracks `affected_questions` per task).
@@ -115,7 +122,7 @@
   - `1,000` people: **`0.3209 s`** median (`0.321 s`; runs: `0.2800 s`, `0.4435 s`, `0.3209 s`) — Python startup + disk load + index + solve + UTF-8 JSONL write.
   - `10,000` people: **`0.6373 s`** median (`0.637 s`; runs: `0.6095 s`, `0.8372 s`, `0.6373 s`) — Python startup + disk load + index + solve + UTF-8 JSONL write.
 
-### Incremental live update vs. full rebuild across 5 event categories (3-run medians; [`results/incremental_benchmark.json`](results/incremental_benchmark.json))
+### Incremental live update vs. full rebuild across 5 event categories (3-run medians; [`results/incremental_benchmark.json`](results/incremental_benchmark.json), `timestamp_utc: 2026-12-13T07:57:19Z`)
 
 All 5 event categories affect `6 / 121` questions (`1,000`) and `6 / 1,201` questions (`10,000`), pass exact parity against both naive affected-question recomputation and full `prepare()` rebuild across all questions, and maintain unchanged table counts on duplicate replay (`0.0036–0.0070 ms`):
 
@@ -141,6 +148,6 @@ All 5 event categories affect `6 / 121` questions (`1,000`) and `6 / 1,201` ques
 - **Same-timestamp tie-breaking (Phase 11):** Across all timestamped tables (`access`, `documents`, `mail`, `policy`, `signoffs`, `chat`, `handoffs`, `reminders`), records sharing the exact same second `at` are ordered uniformly by `(at_sec, id)` (and `(revision, at_sec, id)` for issued quotations), guaranteeing order-independent determinism even when input JSONL lines are shuffled.
 - **Viewer authorization vs. staff role (Phase 11):** Authorization is governed strictly by the `(org, room, viewer)` `access` ledger (latest record at `<= q_at` must have `state == "grant"` and viewer must exist in `(org, staff)`), rather than filtering by staff role. While all granted viewers in the provided `1,000` and `10,000` datasets hold `role="lead"`, non-lead staff members with an explicit room `"grant"` are also honored.
 - **Checker isolation:** `checks.jsonl` is never read by `solve.py`, `agent.py`, or `bench.py` (verified via `tests/test_business_rules_matrix.py` on folders omitting `checks.jsonl`).
-- **CI runner status:** Remote GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `ubuntu-24.04`) **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)). This subsequent documentation-only commit will need a fresh CI check on push.
+- **CI runner status:** Remote GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `ubuntu-24.04`) **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)). The updated workflow now also sets `RENEWAL_FULL_PARITY=1` on Python `3.12` and runs a separate `frontend-smoke` job for `Renewal/tests_ui/test_dashboard_adapter.py`, requiring a fresh CI check on push.
 - **OS RSS vs. Python-traced memory:** Keeping zero third-party dependencies (`psutil` excluded) means memory is measured via stdlib `tracemalloc` (Python-allocated heap peak) rather than OS process RSS.
 - **What still needs human judgement:** Approving or granting price exceptions, deciding whether to send the prepared capacity-hold draft, reviewing quarantined records under `--tolerant`, and escalating missed cut-offs. No mail, orders, or real reminders are ever sent.

@@ -10,10 +10,13 @@
 The WorkElate Renewal implementation (`Renewal/solve.py`, `Renewal/agent.py`, `Renewal/bench.py`) has been hardened from its Phase 0 baseline (`294bbf2`) through independent regression testing, core solver isolation/atomicity fixes, 10-scenario live-event verification, `--tolerant` fail-closed quarantine & BOM support, full-dataset invariance testing, Phase 12 3-run & 5-category benchmarking, VP pause/resume live-change demo upgrades, and `ubuntu-24.04` CI workflow pinning.
 
 - **Official Correctness:** **`40.00/40 PASS`** across both datasets — Pilot `121/121` (`605/605` groups, `20.00/20 PASS`) and Rollout `1,201/1,201` (`6,005/6,005` groups, `20.00/20 PASS`), verified with `checks.jsonl` strictly excluded from solver inputs.
-- **Automated Regression Suite:** **`83/83 PASS`** in `unittest` across 14 test modules (up from the Phase 1 pre-hardening baseline of `45 passed / 12 failed` that exposed all 12 targeted defects).
-- **Live-Event Parity & Idempotency:** All `10/10` live-event scenarios (access grant/revocation, amendments, quotations + mail provenance, signoffs, handoffs, reservation receipts, reminders, retroactive historical insertions, identical duplicate replay across all 10 tables, and conflicting duplicate rejection across all 10 tables) match full `prepare()` rebuilds and naive evaluation identically.
-- **Full-Workload Performance (Phase 12):** In-process batch speedups (Entry vs. Baseline) of `19.03x` end-to-end (`0.3188 s` vs. `6.0660 s`) and `107.44x` query (`55.54 ms` vs. `5,966.69 ms`) at `10,000` people (`3.39x` end-to-end and `20.94x` query at `1,000`), separated from indexed-only (`solve.py -o`) cold CLI process-to-file timings (`0.3209 s` at `1,000`; `0.6373 s` at `10,000`), plus `384.98x–2,101.60x` incremental update speedups across 5 event categories (`chat`, `handoffs`, `signoffs`, `mail`, `access`).
-- **Remote CI Verification:** GitHub Actions CI (`ubuntu-24.04`) **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` on commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)). (This documentation-only commit will need a fresh CI check on push.)
+- **Automated Regression & Optional UI Suites:**
+  - Core stdlib suite (`python -m unittest discover -s Renewal/tests -v`): **`83/83 PASS`** across 14 test modules (up from the Phase 1 pre-hardening baseline of `45 passed / 12 failed` that exposed all 12 targeted defects), including full 1,201-question rollout parity under `RENEWAL_FULL_PARITY=1`.
+  - Optional UI suite (`python -m unittest Renewal/tests_ui/test_dashboard_adapter.py -v`): **`15/15 PASS`**, isolated from stdlib-only `Renewal/tests/` (`83/83 PASS`).
+- **Optional Streamlit Dashboard (`Renewal/dashboard.py`):** Install `pip install -r Renewal/requirements-ui.txt` and launch with `python -m streamlit run Renewal/dashboard.py` (see [`Renewal/docs/DASHBOARD_GUIDE.md`](DASHBOARD_GUIDE.md)).
+- **Live-Event Parity & Idempotency:** All `10/10` live-event scenarios (access grant/revocation, amendments, quotations + mail provenance, signoffs, handoffs, reservation receipts, reminders, retroactive historical insertions, identical duplicate replay across all 10 tables, and conflicting duplicate rejection across all 10 tables) match full `prepare()` rebuilds and naive evaluation identically using **conservative scoped invalidation**.
+- **Full-Workload Performance (Phase 12, committed `Renewal/results/*.json` snapshot `timestamp_utc: 2026-12-13T07:57:19Z`):** In-process batch speedups (Entry vs. Baseline) of `19.03x` end-to-end (`0.3188 s` vs. `6.0660 s`) and `107.44x` query (`55.54 ms` vs. `5,966.69 ms`) at `10,000` people (`3.39x` end-to-end and `20.94x` query at `1,000`), separated from indexed-only (`solve.py -o`) cold CLI process-to-file timings (`0.3209 s` at `1,000`; `0.6373 s` at `10,000`), plus `384.98x–2,101.60x` incremental update speedups across 5 event categories (`chat`, `handoffs`, `signoffs`, `mail`, `access`).
+- **Remote CI Verification:** GitHub Actions CI (`ubuntu-24.04`) **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` on commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)). `.github/workflows/ci.yml` now enables `RENEWAL_FULL_PARITY=1` on Python `3.12` in `verify` and adds a separate `frontend-smoke` job on Python `3.12` for `Renewal/tests_ui/test_dashboard_adapter.py`; subsequent UI/docs commits require a fresh CI run on push.
 - **Official Kit Integrity:** Zero modifications to `Renewal/data/`, `Renewal/check.py`, `Renewal/GUIDE.md`, `Renewal/README.md`, `Renewal/PUNE-CASE.md`, `Renewal/STORY.md`, or `Renewal/starter.py`.
 
 ---
@@ -60,7 +63,8 @@ The Phase 0 audit (`Renewal/docs/REQUIREMENTS_AUDIT.md`, commit `a2d6840`) again
 - **Phase 12 (`25974f9`):** Eliminated 5x comprehension overhead in `bench.py` via `format_answer_row`, added 3-repeat subprocess `process_to_file` benchmarks (`0.321s` / `0.637s`) and 5-category incremental benchmarks (`chat`, `handoffs`, `signoffs`, `mail`, `access`), and updated `Renewal/results/*.json`.
 - **Phase 13 (`8f6be77`):** Enhanced `Renewal/agent.py` and `Renewal/docs/DEMO_GUIDE.md` with VP pause (`16:11 IST`) and VP resume (`16:12 IST`) live-change assertions, duplicate replay proofs, and full Pune timeline verification (`4/4` draft safety assertions).
 - **Phase 14 (`559bc5f`):** Added `.gitignore`, repaired dead `Mira/` links in root `README.md`, and finalized `Renewal/SUBMISSION.md`, `Renewal/docs/REQUIREMENTS_AUDIT.md`, and `Renewal/docs/FINAL_AUDIT_REPORT.md` with exact Phase 10–13 artifacts and metrics.
-- **Phase 15–16 (Remote CI & Final Release Docs):** Verified remote GitHub Actions CI PASS across Python `3.9`–`3.12` (`ubuntu-24.04`) for `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)), explicitly labeled cold CLI process-to-file timings (`0.3209 s` / `0.6373 s`) as indexed-only (`solve.py -o`) separate from in-process batch speedups, and re-verified the full local suite.
+- **Phase 15–16 (Remote CI & Final Release Docs):** Verified remote GitHub Actions CI PASS across Python `3.9`–`3.12` (`ubuntu-24.04`) for `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)), explicitly labeled cold CLI process-to-file timings (`0.3209 s` / `0.6373 s`) as indexed-only (`solve.py -o`) separate from in-process batch speedups, and filled solo team metadata (`**Team** .Dev   **Members** Siva Panyam (solo)`).
+- **Phase 17 (Optional Streamlit Dashboard, UI Tests & Full-Parity CI):** Added optional Streamlit dashboard (`Renewal/dashboard.py`, `Renewal/ui/`, `Renewal/requirements-ui.txt`, [`Renewal/docs/DASHBOARD_GUIDE.md`](DASHBOARD_GUIDE.md)), isolated 15-test UI adapter/AppTest suite (`Renewal/tests_ui/test_dashboard_adapter.py`, `15/15 PASS`), `RENEWAL_FULL_PARITY=1` on Python `3.12`, and the separate `frontend-smoke` job in `.github/workflows/ci.yml`.
 
 ---
 
@@ -90,8 +94,9 @@ The Phase 0 audit (`Renewal/docs/REQUIREMENTS_AUDIT.md`, commit `a2d6840`) again
 ## 6. Automated Test Counts and Results
 
 - **Pre-Hardening (Phase 1 baseline against `294bbf2`):** `45 passed / 12 failed` (`57` initial tests), exposing all 12 targeted defects (bare-ID collisions, conflict conflation, non-atomic `apply_event()`, naive timestamp acceptance, missing `task_at <= q_at` gate, `explain_question()` truncation/omissions, missing `-o` UTF-8 flag).
-- **Post-Hardening (Phases 2–13 via `python -m unittest discover -s Renewal/tests -v`):** **`83/83 PASS`** (`0` failures, `0` skipped, `10.085s`):
+- **Post-Hardening Core Stdlib Suite (`python -m unittest discover -s Renewal/tests -v`):** **`83/83 PASS`** (`0` failures, `0` skipped; full 1,201-question rollout parity also verified under `RENEWAL_FULL_PARITY=1`):
   - `test_access_control.py` (`5`), `test_agreement.py` (`6`), `test_approval.py` (`6`), `test_business_rules_matrix.py` (`9`), `test_event_replay.py` (`13`), `test_followup.py` (`5`), `test_input_validation.py` (`6`), `test_integration.py` (`4`), `test_parsing.py` (`5`), `test_price.py` (`7`), `test_reminders.py` (`3`), `test_solver_parity.py` (`3`), `test_temporal_boundaries.py` (`4`), `test_tolerant_mode.py` (`7`).
+- **Optional Isolated UI Suite (`python -m unittest Renewal/tests_ui/test_dashboard_adapter.py -v`):** **`15/15 PASS`** (adapter parity, revoked-viewer all-null redaction, live VP pause/replay/resume, and Streamlit `AppTest` smoke checks; isolated from stdlib-only `Renewal/tests/`).
 
 ---
 
@@ -111,7 +116,7 @@ The Phase 0 audit (`Renewal/docs/REQUIREMENTS_AUDIT.md`, commit `a2d6840`) again
 
 ### Methodology Evolution (Phase 0 vs. Phase 12)
 - **Phase 0 (`294bbf2`):** Single-shot timings (`1.728 s` / `0.100 s` at 1k; `82.400 s` / `0.485 s` at 10k) where 10k Baseline peak memory (`25.76 MiB`) used a 100-question `tracemalloc` sample and lacked phase breakdowns, percentiles, and integrated `check.py` scores.
-- **Phase 12 (`25974f9`, `Renewal/results/*.json`):** `3` repeated full-workload timing runs per configuration (`time.perf_counter()`), median aggregation, single-call `format_answer_row()` serialization, per-question `p50`/`p95`/`QPS`, 3-repeat subprocess `process_to_file` timings (`python Renewal/solve.py ... -o <tmp.jsonl>`), full-workload isolated `tracemalloc` peak memory (Python-traced heap, separated from timing runs, not OS RSS), 5-category incremental benchmarks, exact parity verification, and `check.py` validation on both datasets.
+- **Phase 12 (`25974f9`, committed `Renewal/results/*.json` snapshot `timestamp_utc: 2026-12-13T07:57:19Z` in `benchmark_environment.json` & `incremental_benchmark.json`):** `3` repeated full-workload timing runs per configuration (`time.perf_counter()`), median aggregation, single-call `format_answer_row()` serialization, per-question `p50`/`p95`/`QPS`, 3-repeat subprocess `process_to_file` timings (`python Renewal/solve.py ... -o <tmp.jsonl>`), full-workload isolated `tracemalloc` peak memory (Python-traced heap, separated from timing runs, not OS RSS), 5-category incremental benchmarks, exact parity verification, and `check.py` validation on both datasets. (Note: re-running `python Renewal/bench.py` overwrites `Renewal/results/*.json` with current machine-load timings and `timestamp_utc`.)
 
 | People | Approach | Load (ms) | Index (ms) | Query (ms) | Serialize (ms) | Total (s) | Per-Q p50 / p95 (ms) | Throughput (Q/s) | Peak traced mem (MiB) | Checker |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |
@@ -163,29 +168,34 @@ All `10/10` live-event scenarios in `TestLiveEventVerification` (`Renewal/tests/
 | **REQ-03** | Atomic ingestion & timezone-aware ISO parsing | `_stage_record()` + `parse_ts_sec()` `tzinfo` guard + `utf-8-sig` BOM support; `test_parsing.py`, `test_input_validation.py`, `test_tolerant_mode.py` | **Verified / PASS** |
 | **REQ-04** | Read only records at `<= q_at` including `task_at <= q_at` | Gated in `answer()` & `answer_naive()`; `test_temporal_boundaries.py`, `test_business_rules_matrix.py` | **Verified / PASS** |
 | **REQ-05** | Follow-up historical ownership (`then_owner`) | $O(\log H)$ `bisect_right` in `then_owner()`; `test_followup.py` | **Verified / PASS** |
-| **REQ-06** | Minimal incremental invalidation scope | Task/room/org-scoped invalidation in `apply_event()`; `test_event_replay.py` (10/10) | **Verified / PASS** |
+| **REQ-06** | Conservative scoped invalidation | Task/room/org-scoped conservative invalidation in `apply_event()`; `test_event_replay.py` (10/10) | **Verified / PASS** |
 | **REQ-07** | Clear evidence citations & multi-category rejections | Per-category caps + full mail/chat/signoff diagnostics in `explain_question()` | **Verified / PASS** |
 | **REQ-08** | Privacy & capacity-only supplier draft | `\b...\b` regexes + revoked all-`null` JSON in `agent.py`; `test_access_control.py`, `test_tolerant_mode.py` | **Verified / PASS** |
 | **REQ-09** | Live-change before/after demonstration | `--live-change` VP pause & resume sequence + `--demo-all` in `agent.py`; `Renewal/docs/DEMO_GUIDE.md` | **Verified / PASS** |
 | **REQ-10** | Measured performance & baseline comparison | Phase 12 3-run in-process batch benchmarks (`3.39x`/`19.03x` end-to-end, `20.94x`/`107.44x` query), indexed-only (`solve.py -o`) cold CLI process-to-file (`0.3209 s` / `0.6373 s`), and 5-category incremental `bench.py`; `Renewal/results/*.json` | **Verified / PASS** |
 | **REQ-11** | One-command UTF-8 JSONL fresh-folder CLI | `-o` / `--output` UTF-8 flag + `utf-8-sig` BOM input + no-`checks.jsonl` invariance; `test_integration.py`, `test_tolerant_mode.py`, `test_business_rules_matrix.py` | **Verified / PASS** |
-| **REQ-12** | Automated regression & CI verification | `83/83 PASS` across 14 modules in `Renewal/tests/`; `.github/workflows/ci.yml` (`ubuntu-24.04`, Python `3.9–3.12`) **PASS** on `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)) | **Verified / PASS** |
+| **REQ-12** | Automated regression & CI verification | `83/83 PASS` (`Renewal/tests/`) + `15/15 PASS` optional UI (`Renewal/tests_ui/test_dashboard_adapter.py`); `.github/workflows/ci.yml` (`ubuntu-24.04`, Python `3.9–3.12`, `RENEWAL_FULL_PARITY=1` on `3.12`, plus `frontend-smoke` job); core CI **PASS** on `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)) | **Verified / PASS** |
 
 ---
 
 ## 12. Remaining Limitations
 
-1. **CI Execution Status:** Remote GitHub Actions CI (`ubuntu-24.04`) **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` (`https://github.com/SivaPanyam/Renewal/actions/runs/49085571438`). This subsequent documentation-only commit will require a fresh CI check on push.
+1. **CI Execution Status:** Remote GitHub Actions CI (`ubuntu-24.04`) **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` (`https://github.com/SivaPanyam/Renewal/actions/runs/49085571438`). `.github/workflows/ci.yml` now also enables `RENEWAL_FULL_PARITY=1` on Python `3.12` and runs `frontend-smoke`; subsequent UI/docs commits require a fresh CI check on push.
 2. **OS Process RSS Not Measured:** Under the stdlib-only constraint (excluding third-party `psutil`), memory is reported via Python `tracemalloc` peak traced heap rather than OS RSS.
-3. **Team / Members Placeholders:** `**Team** __________   **Members** __________` in `Renewal/SUBMISSION.md` is intentionally left blank for the submitter to fill in.
+3. **Team / Members Metadata:** `Renewal/SUBMISSION.md` records `**Team** .Dev   **Members** Siva Panyam (solo)`.
 4. **Uniform Tie-Breaking & Access Ledger Assumption:** Same-second records tie-break deterministically by `(at_sec, id)`, and room access authorization is governed by the `access` ledger (all granted viewers in provided datasets hold `role="lead"`).
 
 ---
 
 ## 13. Commit Hashes
 
-Session commit history (`git log --oneline`, through Phase 14):
+Session commit history (`git log --oneline`, through UI & CI extensions):
 
+- `60a7f1a` — `test(ui): add 15-test dashboard adapter/AppTest suite and CI frontend-smoke job`
+- `63462ec` — `feat(ui): add optional Streamlit procurement decision dashboard and DASHBOARD_GUIDE.md`
+- `6d8e131` — `docs: add complete engineering, interview, and presentation PDF guide`
+- `cb99a4d` — `docs: fill solo team metadata (.Dev / Siva Panyam)`
+- `79dc063` — `docs: record verified Python 3.9-3.12 CI run and label indexed-only cold CLI timings`
 - `559bc5f` — `docs: add .gitignore, fix README links, and finalize docs with Phase 10-13 results`
 - `8f6be77` — `feat(demo): add VP pause/resume assertions and full Pune timeline verification`
 - `25974f9` — `perf(bench): eliminate 5x comprehension calls, add process-to-file and multi-category incremental benchmarks`
@@ -212,7 +222,7 @@ Session commit history (`git log --oneline`, through Phase 14):
 | Category | Maximum score | Verified evidence | Status |
 | --- | ---: | --- | --- |
 | Correctness | 40 | Official checker results (`605/605` + `6,005/6,005` = `6,610/6,610`, `40.00/40 PASS`), `checks.jsonl` excluded | Verified (40.00/40) |
-| Live changes and safety | 20 | `83/83` tests, `10/10` live-event scenarios vs full rebuild, VP pause/resume live-change demo, `--tolerant` fail-closed quarantine & secret redaction, `4/4` draft safety checks | Ready (evidence-backed) |
-| Performance | 20 | Phase 12 3-run benchmarks (`Renewal/results/*.json`): in-process batch `19.03x` end-to-end / `107.44x` query speedup at 10k (`3.39x` / `20.94x` at 1k), indexed-only (`solve.py -o`) cold CLI `0.3209 s` / `0.6373 s`, `384.98x–2,101.60x` 5-category incremental speedups | Ready (evidence-backed) |
-| Clear next step | 10 | `agent.py --demo-all`, multi-category `explain_question()`, `docs/DEMO_GUIDE.md` | Ready (evidence-backed) |
-| Reproducibility | 10 | `-o` UTF-8 flag, `utf-8-sig` BOM input, full-dataset invariance tests (`bad8d09`), remote GitHub Actions CI **PASS** across Python `3.9–3.12` (`ubuntu-24.04`) on `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)) | Verified (fresh CI check pending on push of this docs commit) |
+| Live changes and safety | 20 | `83/83` core tests + `15/15` optional UI tests, `10/10` live-event scenarios vs full rebuild (conservative scoped invalidation), VP pause/resume live-change demo, `--tolerant` fail-closed quarantine & secret redaction, `4/4` draft safety checks | Ready (evidence-backed) |
+| Performance | 20 | Phase 12 3-run benchmarks (`Renewal/results/*.json`, `2026-12-13T07:57:19Z` snapshot): in-process batch `19.03x` end-to-end / `107.44x` query speedup at 10k (`3.39x` / `20.94x` at 1k), indexed-only (`solve.py -o`) cold CLI `0.3209 s` / `0.6373 s`, `384.98x–2,101.60x` 5-category incremental speedups | Ready (evidence-backed) |
+| Clear next step | 10 | `agent.py --demo-all`, multi-category `explain_question()`, `docs/DEMO_GUIDE.md`, optional `Renewal/dashboard.py` ([`docs/DASHBOARD_GUIDE.md`](DASHBOARD_GUIDE.md)) | Ready (evidence-backed) |
+| Reproducibility | 10 | `-o` UTF-8 flag, `utf-8-sig` BOM input, full-dataset invariance tests (`bad8d09`), full 1,201-Q parity (`RENEWAL_FULL_PARITY=1`), remote GitHub Actions CI **PASS** across Python `3.9–3.12` (`ubuntu-24.04`) on `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)) | Verified (fresh CI check pending on push of UI/docs commits) |

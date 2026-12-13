@@ -25,7 +25,8 @@ Extract the full archive. Open a terminal in your challenge folder. The guide gi
 Offline, deterministic, Python 3.9+ stdlib-only implementation (`Renewal/solve.py`, `Renewal/agent.py`, `Renewal/bench.py`) verified on both the 1,000-person pilot (`121/121`, `605/605` groups, `20.00/20 PASS`) and 10,000-person rollout (`1,201/1,201`, `6,005/6,005` groups, `20.00/20 PASS`) for a combined `40.00/40 PASS`, plus `83/83` automated `unittest` checks across 14 test modules.
 
 - **Checker Isolation:** `checks.jsonl` is never read by `Renewal/solve.py`, `Renewal/agent.py`, or `Renewal/bench.py` (verified in `Renewal/tests/test_business_rules_matrix.py` on copied folders omitting `checks.jsonl`).
-- **CI Matrix:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on `ubuntu-24.04` across Python `3.9–3.12` — **PASS** across Python `3.9`, `3.10`, `3.11`, and `3.12` on commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([GitHub Actions run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438); this documentation-only update commit will need a fresh CI check on push).
+- **CI Matrix:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on `ubuntu-24.04` across Python `3.9–3.12` (with `RENEWAL_FULL_PARITY=1` enabled on Python `3.12` for full 1,201-question rollout parity) plus a separate `frontend-smoke` job on Python `3.12` that installs `Renewal/requirements-ui.txt` and runs `Renewal/tests_ui/test_dashboard_adapter.py`. Core Python `3.9–3.12` CI **PASSED** on commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([GitHub Actions run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)); subsequent UI and documentation commits require a fresh CI run on push.
+- **Architecture Guarantee:** Deterministic composite `(org, [room,] id)` indexing and **conservative scoped invalidation** (`task` / `(org, room)` / `org`) in `apply_event()`.
 
 ### Quick-start commands (from repository root)
 
@@ -40,16 +41,32 @@ python Renewal/check.py renewal 10000 Renewal/rollout.jsonl
 # 2. Run chronological walkthrough, duplicate replay, and live-change demo
 python Renewal/agent.py Renewal/data/1000/renewal --task x79d7179279ab --org TW --demo-all
 
-# 3. Run automated regression, invariance, and tolerant-mode test suite (83/83 tests)
+# 3. Run automated stdlib regression, invariance, and tolerant-mode test suite (83/83 tests)
 python -m unittest discover -s Renewal/tests -v
 
 # 4. Run full-workload and incremental performance benchmarks (writes Renewal/results/*.json)
 python Renewal/bench.py
 ```
 
+### Optional Interactive Streamlit Dashboard
+
+All core solver, CLI, and `Renewal/tests/` (`83/83 PASS`) flows remain 100% Python 3.9+ stdlib-only. For interactive exploration and judge demos, install the isolated UI dependency and launch the dashboard in one command:
+
+```bash
+pip install -r Renewal/requirements-ui.txt
+python -m streamlit run Renewal/dashboard.py
+```
+
+Run the isolated optional UI test suite (`15/15 PASS`, separate from stdlib-only `Renewal/tests/`):
+
+```bash
+python -m unittest Renewal/tests_ui/test_dashboard_adapter.py -v
+```
+
 ### Documentation & Verification Artifacts
 
 - [Submission Report](Renewal/SUBMISSION.md) — Architecture, official scores, Phase 12 3-run full-workload, process-to-file & 5-category incremental benchmarks, Phase 10–11 hardening & ambiguity resolutions, and reproduction steps
+- [Dashboard Guide](Renewal/docs/DASHBOARD_GUIDE.md) — Optional Streamlit UI install/launch instructions, adapter checks, and 7-step judge presenter script
 - [Judge Demo Guide](Renewal/docs/DEMO_GUIDE.md) — Step-by-step live walkthrough, duplicate replay, and `--live-change` (VP pause & resume) instructions
 - [Requirements Audit & Traceability Matrix](Renewal/docs/REQUIREMENTS_AUDIT.md) — Phase 0 baseline audit, `REQ-01`..`REQ-12` traceability, and Phase 10–13 extensions
 - [Final Audit Report](Renewal/docs/FINAL_AUDIT_REPORT.md) — End-to-end verification, defect resolutions, security/privacy checks, and submission-readiness assessment
