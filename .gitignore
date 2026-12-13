@@ -1,0 +1,19 @@
+# Python bytecode & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# CI ephemeral outputs & temp artifacts (keep Renewal/pilot.jsonl, Renewal/rollout.jsonl, and Renewal/results/* tracked)
+*_ci.jsonl
+*_ci_repeat.jsonl
+*_naive_ci.jsonl
+*.tmp
+
+# OS metadata
+.DS_Store
+Thumbs.db

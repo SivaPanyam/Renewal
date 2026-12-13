@@ -1,18 +1,18 @@
 # WorkElate Renewal Track — Final Audit & Verification Report
 
 **Workspace:** `C:\Users\sivap\OneDrive\Desktop\paytm\WorkElate-Both-Participants`  
-**Scope:** Phases 0–9 end-to-end engineering hardening, verification, benchmarking, CI, and documentation for the WorkElate **Renewal ("Are the 12 buses booked?")** track.
+**Scope:** Phases 0–14 end-to-end engineering hardening, tolerant ingestion, invariance verification, benchmarking, CI, and documentation for the WorkElate **Renewal ("Are the 12 buses booked?")** track.
 
 ---
 
 ## 1. Executive Summary
 
-The WorkElate Renewal implementation (`Renewal/solve.py`, `Renewal/agent.py`, `Renewal/bench.py`) has been hardened from its Phase 0 baseline (`294bbf2`) through independent regression testing, core solver isolation/atomicity fixes, 10-scenario live-event verification, full-workload 3-run benchmarking, live-change & privacy demonstration upgrades, and CI workflow setup.
+The WorkElate Renewal implementation (`Renewal/solve.py`, `Renewal/agent.py`, `Renewal/bench.py`) has been hardened from its Phase 0 baseline (`294bbf2`) through independent regression testing, core solver isolation/atomicity fixes, 10-scenario live-event verification, `--tolerant` fail-closed quarantine & BOM support, full-dataset invariance testing, Phase 12 3-run & 5-category benchmarking, VP pause/resume live-change demo upgrades, and `ubuntu-24.04` CI workflow pinning.
 
-- **Official Correctness:** **`40.00/40 PASS`** across both datasets — Pilot `121/121` (`605/605` groups, `20.00/20 PASS`) and Rollout `1,201/1,201` (`6,005/6,005` groups, `20.00/20 PASS`).
-- **Automated Regression Suite:** **`67/67 PASS`** in `unittest` across 12 test modules (up from the Phase 1 pre-hardening baseline of `45 passed / 12 failed` that exposed all 12 targeted defects).
+- **Official Correctness:** **`40.00/40 PASS`** across both datasets — Pilot `121/121` (`605/605` groups, `20.00/20 PASS`) and Rollout `1,201/1,201` (`6,005/6,005` groups, `20.00/20 PASS`), verified with `checks.jsonl` strictly excluded from solver inputs.
+- **Automated Regression Suite:** **`83/83 PASS`** in `unittest` across 14 test modules (up from the Phase 1 pre-hardening baseline of `45 passed / 12 failed` that exposed all 12 targeted defects).
 - **Live-Event Parity & Idempotency:** All `10/10` live-event scenarios (access grant/revocation, amendments, quotations + mail provenance, signoffs, handoffs, reservation receipts, reminders, retroactive historical insertions, identical duplicate replay across all 10 tables, and conflicting duplicate rejection across all 10 tables) match full `prepare()` rebuilds and naive evaluation identically.
-- **Full-Workload Performance:** `22.23x` end-to-end speedup (`0.4151 s` vs. `9.2255 s`) and `74.26x` query speedup (`122.66 ms` vs. `9,108.29 ms`) at `10,000` people, plus `489.83x` incremental update speedup (`1.1774 ms` vs. `576.7238 ms` full rebuild).
+- **Full-Workload Performance (Phase 12):** `19.03x` end-to-end speedup (`0.3188 s` vs. `6.0660 s`) and `107.44x` query speedup (`55.54 ms` vs. `5,966.69 ms`) at `10,000` people (`0.637 s` cold CLI process-to-file), plus `384.98x–2,101.60x` incremental update speedups across 5 event categories (`chat`, `handoffs`, `signoffs`, `mail`, `access`).
 - **Official Kit Integrity:** Zero modifications to `Renewal/data/`, `Renewal/check.py`, `Renewal/GUIDE.md`, `Renewal/README.md`, `Renewal/PUNE-CASE.md`, `Renewal/STORY.md`, or `Renewal/starter.py`.
 
 ---
@@ -38,7 +38,7 @@ The Phase 0 audit (`Renewal/docs/REQUIREMENTS_AUDIT.md`, commit `a2d6840`) again
 | 6 | **REQ-09: Missing live-change before/after diff demo** | `agent.py` only supported chronological walkthrough and `--replay` idempotency. | **Phase 5 (`aff1eb8`):** Added `--live-change` and `--demo-all` (`run_live_change_demo()`) with structured before/after diffs and post-mutation duplicate replay. |
 | 7 | **REQ-10: Incomplete `bench.py` instrumentation** | 10k naive memory defaulted to a 100-question sample; lacked phase breakdown, median/p95/QPS, multi-run repeats, and integrated `check.py` scores. | **Phase 4 (`78add1d`):** Rebuilt `bench.py` for 3-repeat full-workload runs, phase timings (`Load`, `Index`, `Query`, `Serialize`), `p50`/`p95`/`QPS`, full `tracemalloc`, `check.py` verification, and JSON exports in `Renewal/results/`. |
 | 8 | **REQ-11: Missing UTF-8 `-o` / `--output` flag** | `solve.py` wrote only to stdout; PowerShell `>` redirection produced UTF-16 LE BOM files. | **Phase 2 (`ab66d34`):** Added `-o` / `--output` writing strict UTF-8 with `\n` line endings. |
-| 9 | **REQ-12: Missing test suite & CI pipeline** | No `Renewal/tests/` suite or `.github/workflows/ci.yml` existed. | **Phases 1, 3, 6 (`08b86ae`, `e787cdc`, `43f2ce9`):** Created 12 `unittest` modules (`67` tests) and `.github/workflows/ci.yml`. |
+| 9 | **REQ-12: Missing test suite & CI pipeline** | No `Renewal/tests/` suite or `.github/workflows/ci.yml` existed. | **Phases 1, 3, 6, 10, 11 (`08b86ae`, `e787cdc`, `43f2ce9`, `1ebb980`, `5b300ef`, `bad8d09`):** Created 14 `unittest` modules (`83` tests) and `.github/workflows/ci.yml` (`ubuntu-24.04`, Python `3.9–3.12`). |
 
 *(All 4 latent risks and 3 optional enhancements from Phase 0 were also resolved: strict `tzinfo` validation in `parse_ts_sec()`, `task_at <= q_at` gate in `answer()` and `answer_naive()`, $O(\log H)$ `bisect_right` in `then_owner()`, `\b...\b` word-boundary regexes in `_assert_safe_supplier_draft()`, and structured all-`null` JSON output on revoked stops in `agent.py`.)*
 
@@ -52,26 +52,34 @@ The Phase 0 audit (`Renewal/docs/REQUIREMENTS_AUDIT.md`, commit `a2d6840`) again
 - **Phase 3 (`e787cdc`):** Added `TestLiveEventVerification` (`10` comprehensive multi-room incremental scenarios in `Renewal/tests/test_event_replay.py`), bringing suite total to `67/67 PASS`.
 - **Phase 4 (`78add1d`):** Upgraded `Renewal/bench.py` for 3-repeat full-workload timing, isolated full-workload `tracemalloc` memory profiling, `check.py` integration, and incremental-vs-rebuild benchmarking; saved verified JSON artifacts in `Renewal/results/`.
 - **Phase 5 (`aff1eb8`):** Upgraded `Renewal/agent.py` with `--org`, `--live-change`, `--demo-all`, structured all-`null` JSON on revoked stops, and `\b...\b` word-boundary draft safety assertions; authored `Renewal/docs/DEMO_GUIDE.md`.
-- **Phase 6 (`43f2ce9`):** Added `.github/workflows/ci.yml` (validated locally via `yaml.safe_load`) and saved official checker transcripts (`Renewal/results/check_pilot_1000.txt`, `Renewal/results/check_rollout_10000.txt`).
-- **Phases 8 & 9 (current commit):** Finalized `Renewal/SUBMISSION.md`, root `README.md`, `Renewal/docs/REQUIREMENTS_AUDIT.md`, and `Renewal/docs/FINAL_AUDIT_REPORT.md` with exact verified metrics and final quality gate.
+- **Phase 6 (`43f2ce9`):** Added `.github/workflows/ci.yml` and saved official checker transcripts (`Renewal/results/check_pilot_1000.txt`, `Renewal/results/check_rollout_10000.txt`).
+- **Phases 8 & 9 (`3284334`):** Initial finalization of `Renewal/SUBMISSION.md`, root `README.md`, `Renewal/docs/REQUIREMENTS_AUDIT.md`, and `Renewal/docs/FINAL_AUDIT_REPORT.md`; commit `1ebb980` pinned `.github/workflows/ci.yml` to `ubuntu-24.04` for Python `3.9–3.12` compatibility.
+- **Phase 10 (`5b300ef`):** Added `utf-8-sig` BOM input support in `_read_jsonl_checked()`, strict vs. `--tolerant` fail-closed quarantine across `load_tables`/`load_questions`/`prepare`/`apply_event`, secret redaction (`_scrub_text`, `_safe_raw_preview`), CLI per-question failure isolation, single-call `format_answer_row()`, and `Renewal/tests/test_tolerant_mode.py` (`7` tests -> `74/74`).
+- **Phase 11 (`bad8d09`):** Added `Renewal/tests/test_business_rules_matrix.py` (`9` tests -> `83/83`) verifying shuffled record/question invariance, 5th-record duplicate invariance, `+05:30`/`+00:00`/`Z` timezone invariance, poisoned `ZZ_CLONE` cross-org collision invariance, fresh-folder solving without `checks.jsonl`, and edge-case rules (uniform `(at_sec, id)` tie-breaking, `access` ledger governance).
+- **Phase 12 (`25974f9`):** Eliminated 5x comprehension overhead in `bench.py` via `format_answer_row`, added 3-repeat subprocess `process_to_file` benchmarks (`0.321s` / `0.637s`) and 5-category incremental benchmarks (`chat`, `handoffs`, `signoffs`, `mail`, `access`), and updated `Renewal/results/*.json`.
+- **Phase 13 (`8f6be77`):** Enhanced `Renewal/agent.py` and `Renewal/docs/DEMO_GUIDE.md` with VP pause (`16:11 IST`) and VP resume (`16:12 IST`) live-change assertions, duplicate replay proofs, and full Pune timeline verification (`4/4` draft safety assertions).
+- **Phase 14 (current commit):** Added `.gitignore`, repaired dead `Mira/` links in root `README.md`, and finalized `Renewal/SUBMISSION.md`, `Renewal/docs/REQUIREMENTS_AUDIT.md`, and `Renewal/docs/FINAL_AUDIT_REPORT.md` with exact Phase 10–13 artifacts and metrics.
 
 ---
 
 ## 5. Files Created and Modified
 
 - **Modified:**
-  - `README.md` (added Renewal implementation overview, quick-start commands, and doc links while preserving official kit links)
-  - `Renewal/SUBMISSION.md` (updated architecture, verified scores, 3-run full-workload & incremental benchmark tables, demo/CI notes, limitations; preserved blank `Team` / `Members` placeholders)
-  - `Renewal/solve.py` (hardened composite keys, atomic staging, tzinfo validation, `task_at <= q_at`, `bisect_right`, `explain_question`, `-o` UTF-8 CLI)
-  - `Renewal/agent.py` (added `--org`, `--live-change`, `--demo-all`, revoked all-`null` JSON, `\b...\b` draft safety)
-  - `Renewal/bench.py` (3-repeat full-workload timing, phase/percentile/QPS metrics, full `tracemalloc`, `check.py` scoring, JSON export)
-  - `Renewal/docs/REQUIREMENTS_AUDIT.md` (updated `Final Verification Status` for `REQ-01`..`REQ-12` to `Verified / PASS`)
+  - `README.md` (removed dead `Mira/` hyperlinks with plain-text notice, updated `83/83` test count, checker isolation, `ubuntu-24.04` CI status, and doc links)
+  - `Renewal/SUBMISSION.md` (updated Phase 10–13 guarantees, exact Phase 12 benchmark & 5-category incremental tables, ambiguities & interpretations, checker isolation, CI status, and limitations; preserved blank `Team` / `Members` placeholders)
+  - `Renewal/solve.py` (hardened composite keys, atomic staging, tzinfo validation, `task_at <= q_at`, `bisect_right`, `explain_question`, `-o` UTF-8 CLI, `utf-8-sig` BOM support, `--tolerant` fail-closed quarantine, secret redaction, `format_answer_row`)
+  - `Renewal/agent.py` (added `--org`, `--live-change` VP pause/resume sequence, `--demo-all`, revoked all-`null` JSON, `\b...\b` draft safety)
+  - `Renewal/bench.py` (3-repeat full-workload timing, phase/percentile/QPS metrics, full `tracemalloc`, `check.py` scoring, subprocess `process_to_file`, 5-category incremental benchmarks, JSON export)
+  - `.github/workflows/ci.yml` (pinned `ubuntu-24.04` runner for Python `3.9–3.12`)
+  - `Renewal/docs/DEMO_GUIDE.md` (updated for VP pause/resume sequence and full Pune timeline verification)
+  - `Renewal/docs/REQUIREMENTS_AUDIT.md` (updated `Final Verification Status` for `REQ-01`..`REQ-12` and added Phase 10–13 summary)
 - **Created:**
+  - `.gitignore`
   - `.github/workflows/ci.yml`
   - `Renewal/docs/DEMO_GUIDE.md`
   - `Renewal/docs/FINAL_AUDIT_REPORT.md`
   - `Renewal/results/benchmark_1000.json`, `Renewal/results/benchmark_10000.json`, `Renewal/results/benchmark_environment.json`, `Renewal/results/incremental_benchmark.json`, `Renewal/results/check_pilot_1000.txt`, `Renewal/results/check_rollout_10000.txt`
-  - `Renewal/tests/__init__.py`, `Renewal/tests/helpers.py`, and 12 test modules (`test_access_control.py`, `test_agreement.py`, `test_approval.py`, `test_event_replay.py`, `test_followup.py`, `test_input_validation.py`, `test_integration.py`, `test_parsing.py`, `test_price.py`, `test_reminders.py`, `test_solver_parity.py`, `test_temporal_boundaries.py`)
+  - `Renewal/tests/__init__.py`, `Renewal/tests/helpers.py`, and 14 test modules (`test_access_control.py`, `test_agreement.py`, `test_approval.py`, `test_business_rules_matrix.py`, `test_event_replay.py`, `test_followup.py`, `test_input_validation.py`, `test_integration.py`, `test_parsing.py`, `test_price.py`, `test_reminders.py`, `test_solver_parity.py`, `test_temporal_boundaries.py`, `test_tolerant_mode.py`)
 - **Untouched Official Kit Files & Data:**
   - `Renewal/data/1000/renewal/*`, `Renewal/data/10000/renewal/*`, `Renewal/check.py`, `Renewal/GUIDE.md`, `Renewal/README.md`, `Renewal/PUNE-CASE.md`, `Renewal/STORY.md`, `Renewal/starter.py`
 
@@ -80,8 +88,8 @@ The Phase 0 audit (`Renewal/docs/REQUIREMENTS_AUDIT.md`, commit `a2d6840`) again
 ## 6. Automated Test Counts and Results
 
 - **Pre-Hardening (Phase 1 baseline against `294bbf2`):** `45 passed / 12 failed` (`57` initial tests), exposing all 12 targeted defects (bare-ID collisions, conflict conflation, non-atomic `apply_event()`, naive timestamp acceptance, missing `task_at <= q_at` gate, `explain_question()` truncation/omissions, missing `-o` UTF-8 flag).
-- **Post-Hardening (Phases 2–9 via `python -m unittest discover -s Renewal/tests -v`):** **`67/67 PASS`** (`0` failures, `0` skipped, `4.991s`):
-  - `test_access_control.py` (`5`), `test_agreement.py` (`6`), `test_approval.py` (`6`), `test_event_replay.py` (`13`), `test_followup.py` (`5`), `test_input_validation.py` (`6`), `test_integration.py` (`4`), `test_parsing.py` (`5`), `test_price.py` (`7`), `test_reminders.py` (`3`), `test_solver_parity.py` (`3`), `test_temporal_boundaries.py` (`4`).
+- **Post-Hardening (Phases 2–13 via `python -m unittest discover -s Renewal/tests -v`):** **`83/83 PASS`** (`0` failures, `0` skipped, `10.085s`):
+  - `test_access_control.py` (`5`), `test_agreement.py` (`6`), `test_approval.py` (`6`), `test_business_rules_matrix.py` (`9`), `test_event_replay.py` (`13`), `test_followup.py` (`5`), `test_input_validation.py` (`6`), `test_integration.py` (`4`), `test_parsing.py` (`5`), `test_price.py` (`7`), `test_reminders.py` (`3`), `test_solver_parity.py` (`3`), `test_temporal_boundaries.py` (`4`), `test_tolerant_mode.py` (`7`).
 
 ---
 
@@ -99,21 +107,22 @@ The Phase 0 audit (`Renewal/docs/REQUIREMENTS_AUDIT.md`, commit `a2d6840`) again
 
 ## 8. Before-and-After Performance Measurements
 
-### Methodology Change (Phase 0 vs. Phase 4)
+### Methodology Evolution (Phase 0 vs. Phase 12)
 - **Phase 0 (`294bbf2`):** Single-shot timings (`1.728 s` / `0.100 s` at 1k; `82.400 s` / `0.485 s` at 10k) where 10k Baseline peak memory (`25.76 MiB`) used a 100-question `tracemalloc` sample and lacked phase breakdowns, percentiles, and integrated `check.py` scores.
-- **Phase 4 (`78add1d`, `Renewal/results/*.json`):** `3` repeated full-workload timing runs per configuration (`time.perf_counter()`), median aggregation, per-question `p50`/`p95`/`QPS`, full-workload isolated `tracemalloc` peak memory (Python-traced heap, separated from timing runs, not OS RSS), exact parity verification, and `check.py` validation on both datasets.
+- **Phase 12 (`25974f9`, `Renewal/results/*.json`):** `3` repeated full-workload timing runs per configuration (`time.perf_counter()`), median aggregation, single-call `format_answer_row()` serialization, per-question `p50`/`p95`/`QPS`, 3-repeat subprocess `process_to_file` timings (`python Renewal/solve.py ... -o <tmp.jsonl>`), full-workload isolated `tracemalloc` peak memory (Python-traced heap, separated from timing runs, not OS RSS), 5-category incremental benchmarks, exact parity verification, and `check.py` validation on both datasets.
 
 | People | Approach | Load (ms) | Index (ms) | Query (ms) | Serialize (ms) | Total (s) | Per-Q p50 / p95 (ms) | Throughput (Q/s) | Peak traced mem (MiB) | Checker |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |
-| 1,000 | Baseline | 45.27 | 1.44 | 58.61 | 0.92 | 0.0991 | 0.5014 / 1.0232 | 2,064.42 | 2.97 | 20.00/20 PASS |
-| 1,000 | Entry | 16.51 | 12.37 | 3.02 | 0.87 | 0.0326 | 0.0273 / 0.0384 | 40,005.29 | 4.04 | 20.00/20 PASS |
-| 10,000 | Baseline | 94.95 | 8.82 | 9,108.29 | 10.16 | 9.2255 | 5.2352 / 21.6470 | 131.86 | 28.74 | 20.00/20 PASS |
-| 10,000 | Entry | 86.43 | 163.81 | 122.66 | 15.49 | 0.4151 | 0.0546 / 0.2506 | 9,791.58 | 40.58 | 20.00/20 PASS |
+| 1,000 | Baseline | 16.22 | 1.12 | 76.86 | 1.84 | 0.0942 | 0.5594 / 1.5032 | 1,574.27 | 3.01 | 20.00/20 PASS |
+| 1,000 | Entry | 11.85 | 11.55 | 3.67 | 0.99 | 0.0278 | 0.0301 / 0.0539 | 32,966.43 | 4.09 | 20.00/20 PASS |
+| 10,000 | Baseline | 101.19 | 9.07 | 5,966.69 | 10.33 | 6.0660 | 5.0095 / 9.4182 | 201.28 | 29.44 | 20.00/20 PASS |
+| 10,000 | Entry | 69.33 | 144.58 | 55.54 | 10.75 | 0.3188 | 0.0515 / 0.0787 | 21,625.30 | 41.28 | 20.00/20 PASS |
 
-- **Speedups (3-run medians):** `3.04x` end-to-end / `19.38x` query at `1,000`; **`22.23x` end-to-end / `74.26x` query** at `10,000`.
-- **Incremental vs. Full Rebuild (3-run medians, `1` task / `6` affected questions):**
-  - `1,000`: `1.0765 ms` incremental vs. `40.1771 ms` full rebuild (**`37.32x`**) and `21.2616 ms` naive (`19.75x`); duplicate replay `0.0052 ms`.
-  - `10,000`: `1.1774 ms` incremental vs. `576.7238 ms` full rebuild (**`489.83x`**) and `170.4651 ms` naive (`144.78x`); duplicate replay `0.0059 ms`.
+- **Speedups (3-run medians):** `3.39x` end-to-end / `20.94x` query at `1,000`; **`19.03x` end-to-end / `107.44x` query** at `10,000`.
+- **Subprocess Process-to-File Cold CLI (3-run medians):** **`0.321s`** at `1,000` (`0.3209s`); **`0.637s`** at `10,000` (`0.6373s`).
+- **Incremental vs. Full Rebuild across 5 Event Categories (3-run medians, `6` affected questions):**
+  - `1,000` (`6 / 121`): `chat` `0.4262 ms` (`38.24x` rebuild / `10.21x` naive), `handoffs` `0.4389 ms` (`36.49x` / `7.98x`), `signoffs` `0.4531 ms` (`39.08x` / `9.36x`), `mail` `0.4061 ms` (`39.52x` / `8.90x`), `access` `0.1358 ms` (`115.15x` / `5.67x`); duplicate replay `0.0036–0.0049 ms`.
+  - `10,000` (`6 / 1,201`): `chat` `0.5766 ms` (`453.76x` rebuild / `66.15x` naive), `handoffs` `0.5954 ms` (`384.98x` / `59.94x`), `signoffs` `0.5677 ms` (`401.51x` / `63.65x`), `mail` `0.5512 ms` (`440.09x` / `67.68x`), `access` `0.2737 ms` (`2,101.60x` / `63.40x`); duplicate replay `0.0055–0.0070 ms`.
 
 ---
 
@@ -138,7 +147,8 @@ All `10/10` live-event scenarios in `TestLiveEventVerification` (`Renewal/tests/
 - **Cross-Org ID Collision Isolation:** Verified against active `ZZ`-vs-`TW` room collisions (`20/20` in `1000`, `200/200` in `10000`) and staff ID/email overlaps (`10` / `100`). All `Context` structures isolate via `(org, id)` / `(org, room, id)`, and `agent.py` scopes task/question resolution by `org` (`--org` / `_resolve_task_org()`).
 - **Revoked Viewer Redaction:** Verified in `test_access_control.py`, `test_integration.py`, and `agent.py` (`x1c2d4486a21a`). Revoked viewers receive all-`null` output across all 5 groups and `Access denied or unauthorized for viewer ... No task details disclosed.` with zero leaked task, room, agreement, price, or staff fields.
 - **Supplier Draft Word-Boundary Safety:** `_assert_safe_supplier_draft()` in `Renewal/agent.py` uses compiled `\b...\b` regexes (`FORBIDDEN_DRAFT_WORDS`), `%` / currency / `/yr` patterns, `HOLD <lot> / ` prefix checks, and numeric amount checks—preventing both sensitive leaks and substring false positives.
-- **Atomic Ingestion Validation:** `_stage_record()` validates every field, type, and timezone-aware timestamp before mutating `Context`, preventing partial/corrupted state on malformed or conflicting events (`test_input_validation.py`, `test_event_replay.py`).
+- **Atomic Ingestion, Quarantine & Secret Redaction:** `_stage_record()` validates every field, type, and timezone-aware timestamp before mutating `Context`, preventing partial/corrupted state on malformed or conflicting events (`test_input_validation.py`, `test_event_replay.py`). Under `--tolerant` mode (`test_tolerant_mode.py`), raw decode/JSON errors fail-close globally and parsed validation/conflict errors fail-close per scope (`(org, task)`, `(org, room)`, or `org`), with quarantine entries and stderr logs scrubbed via `_scrub_text()` and `_safe_raw_preview()` (`<= 120` chars, redacting emails, `INR` amounts, and sensitive fields).
+- **Checker Isolation:** `checks.jsonl` is never read by `solve.py`, `agent.py`, or `bench.py`, verified by `test_fresh_folder_without_checks_jsonl_matches_reference_outputs` (`Renewal/tests/test_business_rules_matrix.py`).
 
 ---
 
@@ -146,34 +156,40 @@ All `10/10` live-event scenarios in `TestLiveEventVerification` (`Renewal/tests/
 
 | Req ID | Requirement Summary | Verification Evidence | Final Status |
 | --- | --- | --- | --- |
-| **REQ-01** | Strict multi-org isolation | Composite `(org, [room,] id)` keys in `solve.py`; `--org` in `agent.py`; `test_access_control.py` | **Verified / PASS** |
-| **REQ-02** | Deterministic duplicate vs. conflict handling | `records_by_key` equality check; `test_09` & `test_10` across all 10 tables | **Verified / PASS** |
-| **REQ-03** | Atomic ingestion & timezone-aware ISO parsing | `_stage_record()` + `parse_ts_sec()` `tzinfo` guard; `test_parsing.py`, `test_input_validation.py` | **Verified / PASS** |
-| **REQ-04** | Read only records at `<= q_at` including `task_at <= q_at` | Gated in `answer()` & `answer_naive()`; `test_temporal_boundaries.py` | **Verified / PASS** |
+| **REQ-01** | Strict multi-org isolation | Composite `(org, [room,] id)` keys in `solve.py`; `--org` in `agent.py`; `test_access_control.py`, `test_business_rules_matrix.py` | **Verified / PASS** |
+| **REQ-02** | Deterministic duplicate vs. conflict handling | `records_by_key` equality check; `test_09` & `test_10` across all 10 tables; `--tolerant` quarantine (`test_tolerant_mode.py`) | **Verified / PASS** |
+| **REQ-03** | Atomic ingestion & timezone-aware ISO parsing | `_stage_record()` + `parse_ts_sec()` `tzinfo` guard + `utf-8-sig` BOM support; `test_parsing.py`, `test_input_validation.py`, `test_tolerant_mode.py` | **Verified / PASS** |
+| **REQ-04** | Read only records at `<= q_at` including `task_at <= q_at` | Gated in `answer()` & `answer_naive()`; `test_temporal_boundaries.py`, `test_business_rules_matrix.py` | **Verified / PASS** |
 | **REQ-05** | Follow-up historical ownership (`then_owner`) | $O(\log H)$ `bisect_right` in `then_owner()`; `test_followup.py` | **Verified / PASS** |
 | **REQ-06** | Minimal incremental invalidation scope | Task/room/org-scoped invalidation in `apply_event()`; `test_event_replay.py` (10/10) | **Verified / PASS** |
 | **REQ-07** | Clear evidence citations & multi-category rejections | Per-category caps + full mail/chat/signoff diagnostics in `explain_question()` | **Verified / PASS** |
-| **REQ-08** | Privacy & capacity-only supplier draft | `\b...\b` regexes + revoked all-`null` JSON in `agent.py`; `test_access_control.py` | **Verified / PASS** |
-| **REQ-09** | Live-change before/after demonstration | `--live-change` & `--demo-all` in `agent.py`; `Renewal/docs/DEMO_GUIDE.md` | **Verified / PASS** |
-| **REQ-10** | Measured performance & baseline comparison | 3-run full-workload & incremental `bench.py`; `Renewal/results/*.json` | **Verified / PASS** |
-| **REQ-11** | One-command UTF-8 JSONL fresh-folder CLI | `-o` / `--output` UTF-8 flag in `solve.py`; `test_integration.py` | **Verified / PASS** |
-| **REQ-12** | Automated regression & CI verification | `67/67 PASS` in `Renewal/tests/`; `.github/workflows/ci.yml` validated via `yaml.safe_load` | **Verified / PASS** |
+| **REQ-08** | Privacy & capacity-only supplier draft | `\b...\b` regexes + revoked all-`null` JSON in `agent.py`; `test_access_control.py`, `test_tolerant_mode.py` | **Verified / PASS** |
+| **REQ-09** | Live-change before/after demonstration | `--live-change` VP pause & resume sequence + `--demo-all` in `agent.py`; `Renewal/docs/DEMO_GUIDE.md` | **Verified / PASS** |
+| **REQ-10** | Measured performance & baseline comparison | Phase 12 3-run full-workload, process-to-file (`0.321s` / `0.637s`), and 5-category incremental `bench.py`; `Renewal/results/*.json` | **Verified / PASS** |
+| **REQ-11** | One-command UTF-8 JSONL fresh-folder CLI | `-o` / `--output` UTF-8 flag + `utf-8-sig` BOM input + no-`checks.jsonl` invariance; `test_integration.py`, `test_tolerant_mode.py`, `test_business_rules_matrix.py` | **Verified / PASS** |
+| **REQ-12** | Automated regression & CI verification | `83/83 PASS` across 14 modules in `Renewal/tests/`; `.github/workflows/ci.yml` pinned to `ubuntu-24.04` (`1ebb980`) for Python `3.9–3.12` | **Verified / PASS** |
 
 ---
 
 ## 12. Remaining Limitations
 
-1. **Remote GitHub Actions Runner:** `.github/workflows/ci.yml` was validated locally via `yaml.safe_load` and its constituent commands were verified locally, but remote execution on GitHub `ubuntu-latest` (`3.9`–`3.12`) awaits repository push.
+1. **CI Execution Status:** Commit `1ebb980` pinned `.github/workflows/ci.yml` to `ubuntu-24.04` for Python `3.9–3.12`; latest Phase 10–14 commits are pending final push & CI run in Phase 15.
 2. **OS Process RSS Not Measured:** Under the stdlib-only constraint (excluding third-party `psutil`), memory is reported via Python `tracemalloc` peak traced heap rather than OS RSS.
 3. **Team / Members Placeholders:** `**Team** __________   **Members** __________` in `Renewal/SUBMISSION.md` is intentionally left blank for the submitter to fill in.
-4. **Local `__pycache__`:** `Renewal/__pycache__/` exists locally from running Python tests/scripts and remains untracked (`git status -s`).
+4. **Uniform Tie-Breaking & Access Ledger Assumption:** Same-second records tie-break deterministically by `(at_sec, id)`, and room access authorization is governed by the `access` ledger (all granted viewers in provided datasets hold `role="lead"`).
 
 ---
 
 ## 13. Commit Hashes
 
-Session commit history (`git log --oneline`, prior to the Phase 8/9 finalization commit):
+Session commit history (`git log --oneline`, through Phase 13):
 
+- `8f6be77` — `feat(demo): add VP pause/resume assertions and full Pune timeline verification`
+- `25974f9` — `perf(bench): eliminate 5x comprehension calls, add process-to-file and multi-category incremental benchmarks`
+- `bad8d09` — `test: verify shuffled, duplicate, tz, cross-org, and no-checks.jsonl invariance`
+- `5b300ef` — `feat(solve): add utf-8-sig BOM support, tolerant fail-closed quarantine, and single-call row formatting`
+- `1ebb980` — `fix(ci): pin ubuntu-24.04 runner for Python 3.9 compatibility`
+- `3284334` — `docs: finalize SUBMISSION.md, README, and Phase 9 final audit report`
 - `43f2ce9` — `ci: add GitHub Actions workflow and save verified checker outputs`
 - `aff1eb8` — `feat(demo): enhance agent.py live-change demo, draft safety, and DEMO_GUIDE.md`
 - `78add1d` — `perf(bench): add full-workload benchmark suite and verified JSON results`
@@ -184,7 +200,7 @@ Session commit history (`git log --oneline`, prior to the Phase 8/9 finalization
 - `294bbf2` — `Add deterministic Renewal solver, demo, benchmark, outputs, and submission report`
 - `3b5b072` — `Initial commit: WorkElate Renewal challenge files`
 
-*(Phase 8/9 documentation and final audit report are recorded in the subsequent `docs: finalize SUBMISSION.md, README, and Phase 9 final audit report` commit.)*
+*(Phase 14 repository finalization is recorded in the subsequent `docs: add .gitignore, fix README links, and finalize docs with Phase 10-13 results` commit.)*
 
 ---
 
@@ -192,8 +208,8 @@ Session commit history (`git log --oneline`, prior to the Phase 8/9 finalization
 
 | Category | Maximum score | Verified evidence | Status |
 | --- | ---: | --- | --- |
-| Correctness | 40 | Official checker results (`605/605` + `6,005/6,005` = `6,610/6,610`, `40.00/40 PASS`) | Verified (40.00/40) |
-| Live changes and safety | 20 | 67/67 tests, 10/10 live-event scenarios vs full rebuild, duplicate replay, privacy & draft assertions | Ready (evidence-backed) |
-| Performance | 20 | Full-workload 3-run benchmarks (`Renewal/results/*.json`), `22.23x` end-to-end / `74.26x` query speedup at 10k, `489.8x` incremental vs rebuild | Ready (evidence-backed) |
+| Correctness | 40 | Official checker results (`605/605` + `6,005/6,005` = `6,610/6,610`, `40.00/40 PASS`), `checks.jsonl` excluded | Verified (40.00/40) |
+| Live changes and safety | 20 | `83/83` tests, `10/10` live-event scenarios vs full rebuild, VP pause/resume live-change demo, `--tolerant` fail-closed quarantine & secret redaction, `4/4` draft safety checks | Ready (evidence-backed) |
+| Performance | 20 | Phase 12 3-run benchmarks (`Renewal/results/*.json`): `19.03x` end-to-end / `107.44x` query speedup at 10k, `0.321s` / `0.637s` cold CLI, `384.98x–2,101.60x` 5-category incremental speedups | Ready (evidence-backed) |
 | Clear next step | 10 | `agent.py --demo-all`, multi-category `explain_question()`, `docs/DEMO_GUIDE.md` | Ready (evidence-backed) |
-| Reproducibility | 10 | `-o` UTF-8 flag, byte-for-byte determinism, `.github/workflows/ci.yml` validated locally via `yaml.safe_load` | Ready (remote CI pending push) |
+| Reproducibility | 10 | `-o` UTF-8 flag, `utf-8-sig` BOM input, full-dataset invariance tests (`bad8d09`), `.github/workflows/ci.yml` pinned to `ubuntu-24.04` (`1ebb980`) for Python `3.9–3.12` | Ready (pending Phase 15 push & CI run) |
