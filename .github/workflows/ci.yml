@@ -26,6 +26,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Run unittest suite
+        env:
+          RENEWAL_FULL_PARITY: ${{ matrix.python-version == '3.12' && '1' || '0' }}
         run: python -m unittest discover -s Renewal/tests -v
 
       - name: Generate fresh pilot and rollout outputs
@@ -61,3 +63,20 @@ jobs:
           path: |
             Renewal/pilot_ci.jsonl
             Renewal/rollout_ci.jsonl
+
+  frontend-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install optional UI dependencies
+        run: python -m pip install --no-cache-dir -r Renewal/requirements-ui.txt
+
+      - name: Run frontend adapter and AppTest smoke suite
+        run: python -m unittest Renewal/tests_ui/test_dashboard_adapter.py -v
