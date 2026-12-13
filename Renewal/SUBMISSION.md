@@ -26,7 +26,7 @@
 - **Automated Tests & CI Workflow:**
   - Local `unittest` suite (`python -m unittest discover -s Renewal/tests -v` from repo root): **`83/83 PASS`** across 14 test modules covering parsing, temporal boundaries, access control, agreement/price/approval/follow-up/reminder rules, cross-org isolation, atomic `apply_event()`, duplicate/conflict detection, `utf-8-sig` BOM & `--tolerant` quarantine mode, business-rule invariance (shuffled records, duplicates, equivalent timezones, poisoned `ZZ` clones, missing `checks.jsonl`), solver parity, and CLI integration.
   - **Checker Isolation (`checks.jsonl`):** `solve.py`, `agent.py`, and `bench.py` only load the 10 domain tables and `questions.jsonl`—`checks.jsonl` is never read by the solver. Verified by `test_fresh_folder_without_checks_jsonl_matches_reference_outputs` in [`tests/test_business_rules_matrix.py`](tests/test_business_rules_matrix.py), which copies `data/1000/renewal` and `data/10000/renewal` into temp folders omitting `checks.jsonl` and verifies byte-for-byte equality with `pilot.jsonl` and `rollout.jsonl`.
-  - Continuous verification workflow in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on `ubuntu-24.04` across Python `3.9`–`3.12` (pinned in commit `1ebb980`): executes `unittest`, regenerates pilot/rollout outputs, runs `check.py`, verifies byte-for-byte deterministic repeatability and indexed-vs-naive parity (`diff -u`), and runs the `agent.py --demo-all` smoke check.
+  - Continuous verification workflow in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on `ubuntu-24.04` across Python `3.9`–`3.12` (pinned in commit `1ebb980`): executes `unittest`, regenerates pilot/rollout outputs, runs `check.py`, verifies byte-for-byte deterministic repeatability and indexed-vs-naive parity (`diff -u`), and runs the `agent.py --demo-all` smoke check. Remote CI **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)); this documentation-only update commit will require a fresh CI check on push.
 
 ---
 
@@ -107,13 +107,13 @@
 - **Individual Run Total Times (s):**
   - `1,000` Baseline: `0.0902`, `0.0960`, `0.0942` | `1,000` Entry: `0.0353`, `0.0278`, `0.0270`
   - `10,000` Baseline: `7.0043`, `5.8065`, `6.0660` | `10,000` Entry: `0.3536`, `0.3188`, `0.2588`
-- **Subprocess Process-to-File Cold CLI Timing (`python Renewal/solve.py <folder> -o <tmp.jsonl>`, 3-run medians):**
-  - `1,000` people: **`0.321s`** median (`0.3209s`; runs: `0.2800s`, `0.4435s`, `0.3209s`) — Python startup + disk load + index + solve + UTF-8 JSONL write.
-  - `10,000` people: **`0.637s`** median (`0.6373s`; runs: `0.6095s`, `0.8372s`, `0.6373s`) — Python startup + disk load + index + solve + UTF-8 JSONL write.
-- **Speedups & Memory Overhead:**
-  - `1,000` people: **`3.39x`** end-to-end speedup, **`20.94x`** query-phase speedup (`1.356x` traced memory ratio).
-  - `10,000` people: **`19.03x`** end-to-end speedup, **`107.44x`** query-phase speedup (`1.402x` traced memory ratio).
+- **In-Process Batch Speedups & Memory Overhead (Entry vs. Baseline, 3-run medians; separate from cold CLI):**
+  - `1,000` people: **`3.39x`** end-to-end speedup (`0.0942 s -> 0.0278 s`), **`20.94x`** query-phase speedup (`76.86 ms -> 3.67 ms`), `1.356x` traced memory ratio.
+  - `10,000` people: **`19.03x`** end-to-end speedup (`6.0660 s -> 0.3188 s`), **`107.44x`** query-phase speedup (`5,966.69 ms -> 55.54 ms`), `1.402x` traced memory ratio.
   - Exact full-workload parity (`121/121` and `1,201/1,201`) verified between Baseline and Entry.
+- **Indexed-Only Cold CLI Process-to-File Timing (`python Renewal/solve.py <folder> -o <tmp.jsonl>`, 3-run medians; indexed Entry only, not compared against Baseline CLI):**
+  - `1,000` people: **`0.3209 s`** median (`0.321 s`; runs: `0.2800 s`, `0.4435 s`, `0.3209 s`) — Python startup + disk load + index + solve + UTF-8 JSONL write.
+  - `10,000` people: **`0.6373 s`** median (`0.637 s`; runs: `0.6095 s`, `0.8372 s`, `0.6373 s`) — Python startup + disk load + index + solve + UTF-8 JSONL write.
 
 ### Incremental live update vs. full rebuild across 5 event categories (3-run medians; [`results/incremental_benchmark.json`](results/incremental_benchmark.json))
 
@@ -141,6 +141,6 @@ All 5 event categories affect `6 / 121` questions (`1,000`) and `6 / 1,201` ques
 - **Same-timestamp tie-breaking (Phase 11):** Across all timestamped tables (`access`, `documents`, `mail`, `policy`, `signoffs`, `chat`, `handoffs`, `reminders`), records sharing the exact same second `at` are ordered uniformly by `(at_sec, id)` (and `(revision, at_sec, id)` for issued quotations), guaranteeing order-independent determinism even when input JSONL lines are shuffled.
 - **Viewer authorization vs. staff role (Phase 11):** Authorization is governed strictly by the `(org, room, viewer)` `access` ledger (latest record at `<= q_at` must have `state == "grant"` and viewer must exist in `(org, staff)`), rather than filtering by staff role. While all granted viewers in the provided `1,000` and `10,000` datasets hold `role="lead"`, non-lead staff members with an explicit room `"grant"` are also honored.
 - **Checker isolation:** `checks.jsonl` is never read by `solve.py`, `agent.py`, or `bench.py` (verified via `tests/test_business_rules_matrix.py` on folders omitting `checks.jsonl`).
-- **CI runner status:** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is pinned to `ubuntu-24.04` (commit `1ebb980`) for Python `3.9`–`3.12` compatibility and validated locally; the latest Phase 10–14 commits await final push & remote GitHub Actions CI execution.
+- **CI runner status:** Remote GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `ubuntu-24.04`) **PASSED** across Python `3.9`, `3.10`, `3.11`, and `3.12` for commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438)). This subsequent documentation-only commit will need a fresh CI check on push.
 - **OS RSS vs. Python-traced memory:** Keeping zero third-party dependencies (`psutil` excluded) means memory is measured via stdlib `tracemalloc` (Python-allocated heap peak) rather than OS process RSS.
 - **What still needs human judgement:** Approving or granting price exceptions, deciding whether to send the prepared capacity-hold draft, reviewing quarantined records under `--tolerant`, and escalating missed cut-offs. No mail, orders, or real reminders are ever sent.

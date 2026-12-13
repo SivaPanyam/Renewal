@@ -25,7 +25,7 @@ Extract the full archive. Open a terminal in your challenge folder. The guide gi
 Offline, deterministic, Python 3.9+ stdlib-only implementation (`Renewal/solve.py`, `Renewal/agent.py`, `Renewal/bench.py`) verified on both the 1,000-person pilot (`121/121`, `605/605` groups, `20.00/20 PASS`) and 10,000-person rollout (`1,201/1,201`, `6,005/6,005` groups, `20.00/20 PASS`) for a combined `40.00/40 PASS`, plus `83/83` automated `unittest` checks across 14 test modules.
 
 - **Checker Isolation:** `checks.jsonl` is never read by `Renewal/solve.py`, `Renewal/agent.py`, or `Renewal/bench.py` (verified in `Renewal/tests/test_business_rules_matrix.py` on copied folders omitting `checks.jsonl`).
-- **CI Matrix:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) targets `ubuntu-24.04` across Python `3.9–3.12` (pinned in commit `1ebb980`; latest Phase 10–14 commits pending final push & CI run).
+- **CI Matrix:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on `ubuntu-24.04` across Python `3.9–3.12` — **PASS** across Python `3.9`, `3.10`, `3.11`, and `3.12` on commit `559bc5f1d0786739510d9a47f2c9082afb1bd4ce` ([GitHub Actions run 49085571438](https://github.com/SivaPanyam/Renewal/actions/runs/49085571438); this documentation-only update commit will need a fresh CI check on push).
 
 ### Quick-start commands (from repository root)
 
