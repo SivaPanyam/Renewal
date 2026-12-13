@@ -1,124 +1,648 @@
 {
-  "timestamp_utc": "2026-12-13T06:52:48Z",
+  "timestamp_utc": "2026-12-13T07:57:19Z",
   "repeats": 3,
   "datasets": {
     "1000": {
       "dataset": "1000",
-      "event_table": "chat",
-      "event_id": "bench_synth_chat_xe93862b2a337",
-      "org": "TW",
-      "room": "room030341c22b45",
-      "task_id": "xe93862b2a337",
-      "affected_task_count": 1,
-      "affected_question_count": 6,
       "total_question_count": 121,
-      "duplicate_replay": {
-        "duplicate": true,
-        "affected_questions": [],
-        "chat_count_before": 166,
-        "chat_count_after": 166,
-        "count_unchanged": true
-      },
-      "parity": {
-        "incremental_vs_naive_affected_exact": true,
-        "incremental_vs_full_rebuild_all_exact": true
-      },
-      "repeats": 3,
-      "median": {
-        "event_insert_ms": 0.0543,
-        "affected_recompute_ms": 1.0244,
-        "incremental_total_ms": 1.0765,
-        "full_rebuild_ms": 40.1771,
-        "naive_incremental_ms": 21.2616,
-        "duplicate_replay_ms": 0.0052,
-        "speedup_vs_full_rebuild": 37.32,
-        "speedup_vs_naive_incremental": 19.75
-      },
-      "runs": [
-        {
-          "event_insert_ms": 0.0543,
-          "affected_recompute_ms": 0.9702,
-          "incremental_total_ms": 1.0245,
-          "full_rebuild_ms": 36.5454,
-          "naive_incremental_ms": 20.5388,
-          "duplicate_replay_ms": 0.0054
+      "categories": {
+        "chat": {
+          "dataset": "1000",
+          "category": "chat",
+          "event_table": "chat",
+          "description": "VP pause instruction on task",
+          "scope": "task",
+          "event_id": "zbench_synth_chat_xe93862b2a337",
+          "org": "TW",
+          "room": "room030341c22b45",
+          "task_id": "xe93862b2a337",
+          "affected_task_count": 1,
+          "affected_questions": 6,
+          "total_question_count": 121,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 166,
+            "table_count_after": 166,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0458,
+            "recompute_ms": 0.3804,
+            "incremental_total_ms": 0.4262,
+            "full_rebuild_ms": 16.2981,
+            "naive_incremental_ms": 4.3534,
+            "duplicate_replay_ms": 0.0044,
+            "speedup_vs_rebuild": 38.24,
+            "speedup_vs_naive_incremental": 10.21
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0428,
+              "recompute_ms": 0.3695,
+              "incremental_total_ms": 0.4123,
+              "full_rebuild_ms": 15.066,
+              "naive_incremental_ms": 3.5152,
+              "duplicate_replay_ms": 0.0052
+            },
+            {
+              "insert_ms": 0.0461,
+              "recompute_ms": 0.3832,
+              "incremental_total_ms": 0.4293,
+              "full_rebuild_ms": 16.4131,
+              "naive_incremental_ms": 4.3534,
+              "duplicate_replay_ms": 0.0044
+            },
+            {
+              "insert_ms": 0.0458,
+              "recompute_ms": 0.3804,
+              "incremental_total_ms": 0.4262,
+              "full_rebuild_ms": 16.2981,
+              "naive_incremental_ms": 4.4711,
+              "duplicate_replay_ms": 0.004
+            }
+          ]
         },
-        {
-          "event_insert_ms": 0.0521,
-          "affected_recompute_ms": 1.0244,
-          "incremental_total_ms": 1.0765,
-          "full_rebuild_ms": 87.3607,
-          "naive_incremental_ms": 33.6676,
-          "duplicate_replay_ms": 0.0048
+        "handoffs": {
+          "dataset": "1000",
+          "category": "handoffs",
+          "event_table": "handoffs",
+          "description": "accepted ownership handoff on task",
+          "scope": "task",
+          "event_id": "zbench_synth_handoff_xe93862b2a337",
+          "org": "TW",
+          "room": "room030341c22b45",
+          "task_id": "xe93862b2a337",
+          "affected_task_count": 1,
+          "affected_questions": 6,
+          "total_question_count": 121,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 35,
+            "table_count_after": 35,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0431,
+            "recompute_ms": 0.3958,
+            "incremental_total_ms": 0.4389,
+            "full_rebuild_ms": 16.0158,
+            "naive_incremental_ms": 3.5045,
+            "duplicate_replay_ms": 0.0049,
+            "speedup_vs_rebuild": 36.49,
+            "speedup_vs_naive_incremental": 7.98
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0431,
+              "recompute_ms": 0.3674,
+              "incremental_total_ms": 0.4105,
+              "full_rebuild_ms": 15.9509,
+              "naive_incremental_ms": 3.4021,
+              "duplicate_replay_ms": 0.0037
+            },
+            {
+              "insert_ms": 0.0526,
+              "recompute_ms": 0.4086,
+              "incremental_total_ms": 0.4612,
+              "full_rebuild_ms": 16.0587,
+              "naive_incremental_ms": 3.5045,
+              "duplicate_replay_ms": 0.0049
+            },
+            {
+              "insert_ms": 0.0431,
+              "recompute_ms": 0.3958,
+              "incremental_total_ms": 0.4389,
+              "full_rebuild_ms": 16.0158,
+              "naive_incremental_ms": 3.7301,
+              "duplicate_replay_ms": 0.0056
+            }
+          ]
         },
-        {
-          "event_insert_ms": 0.0545,
-          "affected_recompute_ms": 1.1231,
-          "incremental_total_ms": 1.1776,
-          "full_rebuild_ms": 40.1771,
-          "naive_incremental_ms": 21.2616,
-          "duplicate_replay_ms": 0.0052
+        "signoffs": {
+          "dataset": "1000",
+          "category": "signoffs",
+          "event_table": "signoffs",
+          "description": "VP signoff on task's quote",
+          "scope": "room",
+          "event_id": "zbench_synth_signoff_x9a781b8153b1",
+          "org": "TW",
+          "room": "room030341c22b45",
+          "task_id": "xe93862b2a337",
+          "affected_task_count": 2,
+          "affected_questions": 6,
+          "total_question_count": 121,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 134,
+            "table_count_after": 134,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0515,
+            "recompute_ms": 0.4016,
+            "incremental_total_ms": 0.4531,
+            "full_rebuild_ms": 17.708,
+            "naive_incremental_ms": 4.2396,
+            "duplicate_replay_ms": 0.0042,
+            "speedup_vs_rebuild": 39.08,
+            "speedup_vs_naive_incremental": 9.36
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0513,
+              "recompute_ms": 0.3822,
+              "incremental_total_ms": 0.4335,
+              "full_rebuild_ms": 15.841,
+              "naive_incremental_ms": 3.7884,
+              "duplicate_replay_ms": 0.004
+            },
+            {
+              "insert_ms": 0.0627,
+              "recompute_ms": 0.4074,
+              "incremental_total_ms": 0.4701,
+              "full_rebuild_ms": 17.708,
+              "naive_incremental_ms": 4.2396,
+              "duplicate_replay_ms": 0.0042
+            },
+            {
+              "insert_ms": 0.0515,
+              "recompute_ms": 0.4016,
+              "incremental_total_ms": 0.4531,
+              "full_rebuild_ms": 22.6328,
+              "naive_incremental_ms": 9.3079,
+              "duplicate_replay_ms": 0.0051
+            }
+          ]
+        },
+        "mail": {
+          "dataset": "1000",
+          "category": "mail",
+          "event_table": "mail",
+          "description": "valid HOLD delivery receipt on task",
+          "scope": "room",
+          "event_id": "zbench_synth_mail_xe93862b2a337",
+          "org": "TW",
+          "room": "room030341c22b45",
+          "task_id": "xe93862b2a337",
+          "affected_task_count": 2,
+          "affected_questions": 6,
+          "total_question_count": 121,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 334,
+            "table_count_after": 334,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0499,
+            "recompute_ms": 0.3562,
+            "incremental_total_ms": 0.4061,
+            "full_rebuild_ms": 16.0509,
+            "naive_incremental_ms": 3.6145,
+            "duplicate_replay_ms": 0.0049,
+            "speedup_vs_rebuild": 39.52,
+            "speedup_vs_naive_incremental": 8.9
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0431,
+              "recompute_ms": 0.3067,
+              "incremental_total_ms": 0.3498,
+              "full_rebuild_ms": 15.2095,
+              "naive_incremental_ms": 3.6145,
+              "duplicate_replay_ms": 0.0036
+            },
+            {
+              "insert_ms": 0.0616,
+              "recompute_ms": 0.3735,
+              "incremental_total_ms": 0.4351,
+              "full_rebuild_ms": 18.3657,
+              "naive_incremental_ms": 3.5087,
+              "duplicate_replay_ms": 0.0052
+            },
+            {
+              "insert_ms": 0.0499,
+              "recompute_ms": 0.3562,
+              "incremental_total_ms": 0.4061,
+              "full_rebuild_ms": 16.0509,
+              "naive_incremental_ms": 3.9404,
+              "duplicate_replay_ms": 0.0049
+            }
+          ]
+        },
+        "access": {
+          "dataset": "1000",
+          "category": "access",
+          "event_table": "access",
+          "description": "access revocation for viewer in room",
+          "scope": "room",
+          "event_id": "zbench_synth_access_xbc37dbd2ef68_room030341c22b45",
+          "org": "TW",
+          "room": "room030341c22b45",
+          "task_id": "xe93862b2a337",
+          "affected_task_count": 2,
+          "affected_questions": 6,
+          "total_question_count": 121,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 43,
+            "table_count_after": 43,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0513,
+            "recompute_ms": 0.0845,
+            "incremental_total_ms": 0.1358,
+            "full_rebuild_ms": 15.6372,
+            "naive_incremental_ms": 0.7704,
+            "duplicate_replay_ms": 0.0036,
+            "speedup_vs_rebuild": 115.15,
+            "speedup_vs_naive_incremental": 5.67
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0479,
+              "recompute_ms": 0.067,
+              "incremental_total_ms": 0.1149,
+              "full_rebuild_ms": 18.9074,
+              "naive_incremental_ms": 0.7704,
+              "duplicate_replay_ms": 0.0028
+            },
+            {
+              "insert_ms": 0.0542,
+              "recompute_ms": 0.0847,
+              "incremental_total_ms": 0.1389,
+              "full_rebuild_ms": 15.6311,
+              "naive_incremental_ms": 0.756,
+              "duplicate_replay_ms": 0.0036
+            },
+            {
+              "insert_ms": 0.0513,
+              "recompute_ms": 0.0845,
+              "incremental_total_ms": 0.1358,
+              "full_rebuild_ms": 15.6372,
+              "naive_incremental_ms": 0.7853,
+              "duplicate_replay_ms": 0.0039
+            }
+          ]
         }
-      ]
+      }
     },
     "10000": {
       "dataset": "10000",
-      "event_table": "chat",
-      "event_id": "bench_synth_chat_x6adc6c88a6c1",
-      "org": "TW",
-      "room": "room800e2424a12e",
-      "task_id": "x6adc6c88a6c1",
-      "affected_task_count": 1,
-      "affected_question_count": 6,
       "total_question_count": 1201,
-      "duplicate_replay": {
-        "duplicate": true,
-        "affected_questions": [],
-        "chat_count_before": 1651,
-        "chat_count_after": 1651,
-        "count_unchanged": true
-      },
-      "parity": {
-        "incremental_vs_naive_affected_exact": true,
-        "incremental_vs_full_rebuild_all_exact": true
-      },
-      "repeats": 3,
-      "median": {
-        "event_insert_ms": 0.06,
-        "affected_recompute_ms": 1.113,
-        "incremental_total_ms": 1.1774,
-        "full_rebuild_ms": 576.7238,
-        "naive_incremental_ms": 170.4651,
-        "duplicate_replay_ms": 0.0059,
-        "speedup_vs_full_rebuild": 489.83,
-        "speedup_vs_naive_incremental": 144.78
-      },
-      "runs": [
-        {
-          "event_insert_ms": 0.055,
-          "affected_recompute_ms": 1.0203,
-          "incremental_total_ms": 1.0753,
-          "full_rebuild_ms": 576.7238,
-          "naive_incremental_ms": 277.2681,
-          "duplicate_replay_ms": 0.0044
+      "categories": {
+        "chat": {
+          "dataset": "10000",
+          "category": "chat",
+          "event_table": "chat",
+          "description": "VP pause instruction on task",
+          "scope": "task",
+          "event_id": "zbench_synth_chat_x6adc6c88a6c1",
+          "org": "TW",
+          "room": "room800e2424a12e",
+          "task_id": "x6adc6c88a6c1",
+          "affected_task_count": 1,
+          "affected_questions": 6,
+          "total_question_count": 1201,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 1651,
+            "table_count_after": 1651,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0642,
+            "recompute_ms": 0.5124,
+            "incremental_total_ms": 0.5766,
+            "full_rebuild_ms": 261.6398,
+            "naive_incremental_ms": 38.1412,
+            "duplicate_replay_ms": 0.0064,
+            "speedup_vs_rebuild": 453.76,
+            "speedup_vs_naive_incremental": 66.15
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0553,
+              "recompute_ms": 0.4391,
+              "incremental_total_ms": 0.4944,
+              "full_rebuild_ms": 217.7698,
+              "naive_incremental_ms": 59.3168,
+              "duplicate_replay_ms": 0.0065
+            },
+            {
+              "insert_ms": 0.0642,
+              "recompute_ms": 0.5124,
+              "incremental_total_ms": 0.5766,
+              "full_rebuild_ms": 279.5293,
+              "naive_incremental_ms": 38.1412,
+              "duplicate_replay_ms": 0.0064
+            },
+            {
+              "insert_ms": 0.0667,
+              "recompute_ms": 0.5373,
+              "incremental_total_ms": 0.604,
+              "full_rebuild_ms": 261.6398,
+              "naive_incremental_ms": 32.3617,
+              "duplicate_replay_ms": 0.0054
+            }
+          ]
         },
-        {
-          "event_insert_ms": 0.06,
-          "affected_recompute_ms": 1.1653,
-          "incremental_total_ms": 1.2253,
-          "full_rebuild_ms": 518.5892,
-          "naive_incremental_ms": 147.6472,
-          "duplicate_replay_ms": 0.006
+        "handoffs": {
+          "dataset": "10000",
+          "category": "handoffs",
+          "event_table": "handoffs",
+          "description": "accepted ownership handoff on task",
+          "scope": "task",
+          "event_id": "zbench_synth_handoff_x6adc6c88a6c1",
+          "org": "TW",
+          "room": "room800e2424a12e",
+          "task_id": "x6adc6c88a6c1",
+          "affected_task_count": 1,
+          "affected_questions": 6,
+          "total_question_count": 1201,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 336,
+            "table_count_after": 336,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0666,
+            "recompute_ms": 0.5288,
+            "incremental_total_ms": 0.5954,
+            "full_rebuild_ms": 229.2178,
+            "naive_incremental_ms": 35.6877,
+            "duplicate_replay_ms": 0.0056,
+            "speedup_vs_rebuild": 384.98,
+            "speedup_vs_naive_incremental": 59.94
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0584,
+              "recompute_ms": 0.4718,
+              "incremental_total_ms": 0.5302,
+              "full_rebuild_ms": 241.4856,
+              "naive_incremental_ms": 29.4961,
+              "duplicate_replay_ms": 0.005
+            },
+            {
+              "insert_ms": 0.0672,
+              "recompute_ms": 0.5427,
+              "incremental_total_ms": 0.6099,
+              "full_rebuild_ms": 229.2178,
+              "naive_incremental_ms": 35.6877,
+              "duplicate_replay_ms": 0.0056
+            },
+            {
+              "insert_ms": 0.0666,
+              "recompute_ms": 0.5288,
+              "incremental_total_ms": 0.5954,
+              "full_rebuild_ms": 223.5054,
+              "naive_incremental_ms": 37.8638,
+              "duplicate_replay_ms": 0.0056
+            }
+          ]
         },
-        {
-          "event_insert_ms": 0.0644,
-          "affected_recompute_ms": 1.113,
-          "incremental_total_ms": 1.1774,
-          "full_rebuild_ms": 739.8768,
-          "naive_incremental_ms": 170.4651,
-          "duplicate_replay_ms": 0.0059
+        "signoffs": {
+          "dataset": "10000",
+          "category": "signoffs",
+          "event_table": "signoffs",
+          "description": "VP signoff on task's quote",
+          "scope": "room",
+          "event_id": "zbench_synth_signoff_xc6d154314b9f",
+          "org": "TW",
+          "room": "room800e2424a12e",
+          "task_id": "x6adc6c88a6c1",
+          "affected_task_count": 2,
+          "affected_questions": 6,
+          "total_question_count": 1201,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 1340,
+            "table_count_after": 1340,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0715,
+            "recompute_ms": 0.4962,
+            "incremental_total_ms": 0.5677,
+            "full_rebuild_ms": 227.9353,
+            "naive_incremental_ms": 36.1328,
+            "duplicate_replay_ms": 0.0055,
+            "speedup_vs_rebuild": 401.51,
+            "speedup_vs_naive_incremental": 63.65
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0803,
+              "recompute_ms": 0.6466,
+              "incremental_total_ms": 0.7269,
+              "full_rebuild_ms": 196.5131,
+              "naive_incremental_ms": 36.1328,
+              "duplicate_replay_ms": 0.0076
+            },
+            {
+              "insert_ms": 0.0629,
+              "recompute_ms": 0.4649,
+              "incremental_total_ms": 0.5278,
+              "full_rebuild_ms": 254.6751,
+              "naive_incremental_ms": 31.4422,
+              "duplicate_replay_ms": 0.0055
+            },
+            {
+              "insert_ms": 0.0715,
+              "recompute_ms": 0.4962,
+              "incremental_total_ms": 0.5677,
+              "full_rebuild_ms": 227.9353,
+              "naive_incremental_ms": 59.0957,
+              "duplicate_replay_ms": 0.0054
+            }
+          ]
+        },
+        "mail": {
+          "dataset": "10000",
+          "category": "mail",
+          "event_table": "mail",
+          "description": "valid HOLD delivery receipt on task",
+          "scope": "room",
+          "event_id": "zbench_synth_mail_x6adc6c88a6c1",
+          "org": "TW",
+          "room": "room800e2424a12e",
+          "task_id": "x6adc6c88a6c1",
+          "affected_task_count": 2,
+          "affected_questions": 6,
+          "total_question_count": 1201,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 3289,
+            "table_count_after": 3289,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.0725,
+            "recompute_ms": 0.4787,
+            "incremental_total_ms": 0.5512,
+            "full_rebuild_ms": 242.5767,
+            "naive_incremental_ms": 37.3062,
+            "duplicate_replay_ms": 0.0061,
+            "speedup_vs_rebuild": 440.09,
+            "speedup_vs_naive_incremental": 67.68
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0725,
+              "recompute_ms": 0.4787,
+              "incremental_total_ms": 0.5512,
+              "full_rebuild_ms": 209.4031,
+              "naive_incremental_ms": 38.5544,
+              "duplicate_replay_ms": 0.0057
+            },
+            {
+              "insert_ms": 0.0747,
+              "recompute_ms": 0.5059,
+              "incremental_total_ms": 0.5806,
+              "full_rebuild_ms": 256.7198,
+              "naive_incremental_ms": 30.0937,
+              "duplicate_replay_ms": 0.0062
+            },
+            {
+              "insert_ms": 0.0707,
+              "recompute_ms": 0.4266,
+              "incremental_total_ms": 0.4973,
+              "full_rebuild_ms": 242.5767,
+              "naive_incremental_ms": 37.3062,
+              "duplicate_replay_ms": 0.0061
+            }
+          ]
+        },
+        "access": {
+          "dataset": "10000",
+          "category": "access",
+          "event_table": "access",
+          "description": "access revocation for viewer in room",
+          "scope": "room",
+          "event_id": "zbench_synth_access_xb1cbf3a989f9_room800e2424a12e",
+          "org": "TW",
+          "room": "room800e2424a12e",
+          "task_id": "x6adc6c88a6c1",
+          "affected_task_count": 2,
+          "affected_questions": 6,
+          "total_question_count": 1201,
+          "duplicate_replay": {
+            "duplicate": true,
+            "affected_questions": [],
+            "table_count_before": 423,
+            "table_count_after": 423,
+            "count_unchanged": true
+          },
+          "parity": {
+            "incremental_vs_naive_affected_exact": true,
+            "incremental_vs_full_rebuild_all_exact": true,
+            "state_changed": true
+          },
+          "repeats": 3,
+          "median": {
+            "insert_ms": 0.087,
+            "recompute_ms": 0.1867,
+            "incremental_total_ms": 0.2737,
+            "full_rebuild_ms": 575.2073,
+            "naive_incremental_ms": 17.3516,
+            "duplicate_replay_ms": 0.007,
+            "speedup_vs_rebuild": 2101.6,
+            "speedup_vs_naive_incremental": 63.4
+          },
+          "runs": [
+            {
+              "insert_ms": 0.0944,
+              "recompute_ms": 0.2086,
+              "incremental_total_ms": 0.303,
+              "full_rebuild_ms": 575.2073,
+              "naive_incremental_ms": 16.5098,
+              "duplicate_replay_ms": 0.007
+            },
+            {
+              "insert_ms": 0.087,
+              "recompute_ms": 0.1867,
+              "incremental_total_ms": 0.2737,
+              "full_rebuild_ms": 563.3626,
+              "naive_incremental_ms": 17.3516,
+              "duplicate_replay_ms": 0.0076
+            },
+            {
+              "insert_ms": 0.0782,
+              "recompute_ms": 0.1704,
+              "incremental_total_ms": 0.2486,
+              "full_rebuild_ms": 591.9233,
+              "naive_incremental_ms": 28.7061,
+              "duplicate_replay_ms": 0.0069
+            }
+          ]
         }
-      ]
+      }
     }
   }
 }

@@ -50,56 +50,56 @@
     "repeats": 3,
     "repeat_note": "3 repeated full-workload run(s)",
     "median": {
-      "load_ms": 45.2725,
-      "index_ms": 1.4382,
-      "query_ms": 58.6122,
-      "serialize_ms": 0.9229,
-      "total_sec": 0.09909,
-      "per_question_median_ms": 0.5014,
-      "per_question_p95_ms": 1.0232,
-      "per_question_max_ms": 2.2647,
-      "throughput_qps": 2064.417
+      "load_ms": 16.2155,
+      "index_ms": 1.1154,
+      "query_ms": 76.8609,
+      "serialize_ms": 1.8399,
+      "total_sec": 0.09422,
+      "per_question_median_ms": 0.5594,
+      "per_question_p95_ms": 1.5032,
+      "per_question_max_ms": 2.0045,
+      "throughput_qps": 1574.272
     },
     "runs": [
       {
-        "load_ms": 45.5026,
-        "index_ms": 5.571,
-        "query_ms": 238.9033,
-        "serialize_ms": 2.4515,
-        "total_sec": 0.292449,
-        "per_question_median_ms": 1.4576,
-        "per_question_p95_ms": 4.5006,
-        "per_question_max_ms": 5.4673,
-        "throughput_qps": 506.481
+        "load_ms": 18.2607,
+        "index_ms": 1.6934,
+        "query_ms": 67.8858,
+        "serialize_ms": 2.3536,
+        "total_sec": 0.090203,
+        "per_question_median_ms": 0.5225,
+        "per_question_p95_ms": 1.2672,
+        "per_question_max_ms": 1.5806,
+        "throughput_qps": 1782.405
       },
       {
-        "load_ms": 45.2725,
-        "index_ms": 1.4382,
-        "query_ms": 51.513,
-        "serialize_ms": 0.858,
-        "total_sec": 0.09909,
-        "per_question_median_ms": 0.4852,
-        "per_question_p95_ms": 0.5449,
-        "per_question_max_ms": 2.2647,
-        "throughput_qps": 2348.922
+        "load_ms": 16.2155,
+        "index_ms": 1.1154,
+        "query_ms": 76.8609,
+        "serialize_ms": 1.8399,
+        "total_sec": 0.096036,
+        "per_question_median_ms": 0.5594,
+        "per_question_p95_ms": 1.5335,
+        "per_question_max_ms": 2.3985,
+        "throughput_qps": 1574.272
       },
       {
-        "load_ms": 9.8076,
-        "index_ms": 0.7534,
-        "query_ms": 58.6122,
-        "serialize_ms": 0.9229,
-        "total_sec": 0.070098,
-        "per_question_median_ms": 0.5014,
-        "per_question_p95_ms": 1.0232,
-        "per_question_max_ms": 1.8922,
-        "throughput_qps": 2064.417
+        "load_ms": 12.2669,
+        "index_ms": 0.9543,
+        "query_ms": 79.3585,
+        "serialize_ms": 1.6373,
+        "total_sec": 0.09422,
+        "per_question_median_ms": 0.577,
+        "per_question_p95_ms": 1.5032,
+        "per_question_max_ms": 2.0045,
+        "throughput_qps": 1524.726
       }
     ],
     "memory": {
-      "peak_traced_mib": 2.9738,
-      "current_traced_mib": 0.1282,
-      "peak_traced_bytes": 3118223,
-      "current_traced_bytes": 134388,
+      "peak_traced_mib": 3.0135,
+      "current_traced_mib": 0.1258,
+      "peak_traced_bytes": 3159919,
+      "current_traced_bytes": 131935,
       "scope": "full_workload",
       "label": "Python-traced memory (tracemalloc; not OS process RSS)"
     }
@@ -109,63 +109,74 @@
     "repeats": 3,
     "repeat_note": "3 repeated full-workload runs",
     "median": {
-      "load_ms": 16.5146,
-      "index_ms": 12.3707,
-      "query_ms": 3.0246,
-      "serialize_ms": 0.8728,
-      "total_sec": 0.032639,
-      "per_question_median_ms": 0.0273,
-      "per_question_p95_ms": 0.0384,
-      "per_question_max_ms": 0.0982,
-      "throughput_qps": 40005.29
+      "load_ms": 11.8516,
+      "index_ms": 11.548,
+      "query_ms": 3.6704,
+      "serialize_ms": 0.9933,
+      "total_sec": 0.027769,
+      "per_question_median_ms": 0.0301,
+      "per_question_p95_ms": 0.0539,
+      "per_question_max_ms": 0.1516,
+      "throughput_qps": 32966.434
     },
     "runs": [
       {
-        "load_ms": 30.7287,
-        "index_ms": 40.35,
-        "query_ms": 14.2262,
-        "serialize_ms": 2.6705,
-        "total_sec": 0.088021,
-        "per_question_median_ms": 0.0911,
-        "per_question_p95_ms": 0.2645,
-        "per_question_max_ms": 0.4886,
-        "throughput_qps": 8505.434
+        "load_ms": 12.0786,
+        "index_ms": 13.8715,
+        "query_ms": 7.4539,
+        "serialize_ms": 1.9065,
+        "total_sec": 0.035317,
+        "per_question_median_ms": 0.0564,
+        "per_question_p95_ms": 0.1359,
+        "per_question_max_ms": 0.2801,
+        "throughput_qps": 16233.113
       },
       {
-        "load_ms": 16.5146,
-        "index_ms": 12.3707,
-        "query_ms": 2.8876,
-        "serialize_ms": 0.8615,
-        "total_sec": 0.032639,
-        "per_question_median_ms": 0.0264,
-        "per_question_p95_ms": 0.0382,
-        "per_question_max_ms": 0.0914,
-        "throughput_qps": 41903.311
+        "load_ms": 11.8516,
+        "index_ms": 11.548,
+        "query_ms": 3.4594,
+        "serialize_ms": 0.9065,
+        "total_sec": 0.027769,
+        "per_question_median_ms": 0.0299,
+        "per_question_p95_ms": 0.0456,
+        "per_question_max_ms": 0.1042,
+        "throughput_qps": 34977.164
       },
       {
-        "load_ms": 9.386,
-        "index_ms": 10.5619,
-        "query_ms": 3.0246,
-        "serialize_ms": 0.8728,
-        "total_sec": 0.023847,
-        "per_question_median_ms": 0.0273,
-        "per_question_p95_ms": 0.0384,
-        "per_question_max_ms": 0.0982,
-        "throughput_qps": 40005.29
+        "load_ms": 10.8658,
+        "index_ms": 11.4329,
+        "query_ms": 3.6704,
+        "serialize_ms": 0.9933,
+        "total_sec": 0.026965,
+        "per_question_median_ms": 0.0301,
+        "per_question_p95_ms": 0.0539,
+        "per_question_max_ms": 0.1516,
+        "throughput_qps": 32966.434
       }
     ],
     "memory": {
-      "peak_traced_mib": 4.043,
-      "current_traced_mib": 0.3895,
-      "peak_traced_bytes": 4239366,
-      "current_traced_bytes": 408435,
+      "peak_traced_mib": 4.0871,
+      "current_traced_mib": 0.3897,
+      "peak_traced_bytes": 4285634,
+      "current_traced_bytes": 408599,
       "scope": "full_workload",
       "label": "Python-traced memory (tracemalloc; not OS process RSS)"
     }
   },
+  "process_to_file": {
+    "command": "python Renewal/solve.py Renewal/data/1000/renewal -o <tmp.jsonl>",
+    "scope": "Python startup + disk load + index + solve + UTF-8 JSONL write",
+    "repeats": 3,
+    "median_sec": 0.320932,
+    "runs_sec": [
+      0.279967,
+      0.443512,
+      0.320932
+    ]
+  },
   "comparison": {
-    "end_to_end_speedup": 3.04,
-    "query_speedup": 19.38,
-    "memory_ratio_entry_over_naive": 1.36
+    "end_to_end_speedup": 3.39,
+    "query_speedup": 20.94,
+    "memory_ratio_entry_over_naive": 1.356
   }
 }

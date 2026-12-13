@@ -17,6 +17,7 @@ import time
 import tracemalloc
 from typing import Any
 
+import solve
 from solve import (
     GROUPS,
     TABLES,
@@ -25,15 +26,20 @@ from solve import (
     answer,
     answer_naive,
     apply_event,
+    format_ist,
     load_questions,
     load_tables,
+    parse_ts_sec,
     prepare,
     register_questions,
 )
 
 ROOT = Path(__file__).resolve().parent
 RESULTS_DIR = ROOT / "results"
+SOLVE_PY = ROOT / "solve.py"
 CHECK_PY = ROOT / "check.py"
+
+EVENT_CATEGORIES: tuple[str, ...] = ("chat", "handoffs", "signoffs", "mail", "access")
 
 DATASETS: list[tuple[str, str, Path]] = [
     ("1000", "1,000", ROOT / "data" / "1000" / "renewal"),
@@ -124,7 +130,7 @@ def _run_naive_once(folder: Path) -> tuple[dict[str, float], list[str], dict[str
 
     t3 = time.perf_counter()
     outputs = [
-        json.dumps({"q": q["id"], **{g: res[g] for g in GROUPS}}, allow_nan=False)
+        solve.format_answer_row(q["id"], res)
         for q, res in zip(questions, raw_answers)
     ]
     serialize_ms = (time.perf_counter() - t3) * 1000.0
@@ -161,7 +167,7 @@ def _run_entry_once(folder: Path) -> tuple[dict[str, float], list[str], dict[str
 
     t3 = time.perf_counter()
     outputs = [
-        json.dumps({"q": q["id"], **{g: res[g] for g in GROUPS}}, allow_nan=False)
+        solve.format_answer_row(q["id"], res)
         for q, res in zip(questions, raw_answers)
     ]
     serialize_ms = (time.perf_counter() - t3) * 1000.0
@@ -220,91 +226,239 @@ def _invoke_checker(size_str: str, lines: list[str]) -> dict[str, Any]:
     }
 
 
-def _pick_synthetic_chat_event(ctx: Any, questions: list[dict[str, Any]]) -> dict[str, Any]:
-    for q in questions:
-        org = q["org"]
-        task_id = q["task"]
-        task = ctx.tasks_by_key.get((org, task_id))
-        if task is None:
-            continue
-        room = task["room"]
-        policies = ctx.by_room.get(("policy", org, room), [])
-        if policies:
-            vp_id = policies[-1][3]["vp"]
-            return {
-                "id": f"bench_synth_chat_{task_id}",
-                "org": org,
-                "room": room,
-                "at": "2026-12-14T16:30+05:30",
-                "writer": vp_id,
-                "text": "Pause supplier contact pending benchmark verification.",
-                "link": task_id,
-            }
-    q0 = questions[0]
-    task = ctx.tasks_by_key[(q0["org"], q0["task"])]
-    return {
-        "id": f"bench_synth_chat_{q0['task']}",
-        "org": q0["org"],
-        "room": task["room"],
-        "at": "2026-12-14T16:30+05:30",
-        "writer": task["owner"],
-        "text": "Pause supplier contact pending benchmark verification.",
-        "link": q0["task"],
-    }
+def _pick_synthetic_event(
+    category: str,
+    ctx: Any,
+    questions: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Select a deterministic, non-duplicate, state-changing synthetic event for a given category."""
+    if category == "chat":
+        for q in questions:
+            res = answer(q, ctx)
+            appr = res.get("approval")
+            if appr is not None and not appr["paused"]:
+                org = q["org"]
+                task_id = q["task"]
+                room = ctx.tasks_by_key[(org, task_id)]["room"]
+                policy = ctx.records_by_key["policy"][(org, room, appr["policy"])]
+                return (
+                    {
+                        "id": f"zbench_synth_chat_{task_id}",
+                        "org": org,
+                        "room": room,
+                        "at": q["at"],
+                        "writer": policy["vp"],
+                        "text": "Pause supplier contact pending benchmark verification.",
+                        "link": task_id,
+                    },
+                    {
+                        "description": "VP pause instruction on task",
+                        "scope": "task",
+                        "task_id": task_id,
+                    },
+                )
+        raise RuntimeError("No non-paused task with active policy found for synthetic chat event")
+
+    if category == "handoffs":
+        for q in questions:
+            res = answer(q, ctx)
+            fol = res.get("followup")
+            if fol is not None:
+                org = q["org"]
+                task_id = q["task"]
+                room = ctx.tasks_by_key[(org, task_id)]["room"]
+                alt_staff = next(
+                    (s for s in ctx.tables["staff"] if s["org"] == org and s["id"] != fol["owner"]),
+                    None,
+                )
+                if alt_staff is None:
+                    continue
+                return (
+                    {
+                        "id": f"zbench_synth_handoff_{task_id}",
+                        "org": org,
+                        "room": room,
+                        "at": q["at"],
+                        "task": task_id,
+                        "to": alt_staff["id"],
+                        "status": "accepted",
+                    },
+                    {
+                        "description": "accepted ownership handoff on task",
+                        "scope": "task",
+                        "task_id": task_id,
+                    },
+                )
+        raise RuntimeError("No active task with alternate staff found for synthetic handoff event")
+
+    if category == "signoffs":
+        for q in questions:
+            res = answer(q, ctx)
+            price = res.get("price")
+            appr = res.get("approval")
+            if price is not None and appr is not None:
+                org = q["org"]
+                task_id = q["task"]
+                room = ctx.tasks_by_key[(org, task_id)]["room"]
+                quote_id = price["quote"]
+                policy = ctx.records_by_key["policy"][(org, room, appr["policy"])]
+                vp_id = policy["vp"]
+                vp_rec = ctx.records_by_key["signoffs"].get((org, room, appr["vp"])) if appr["vp"] else None
+                prev_dec = vp_rec.get("decision") if vp_rec else None
+                new_dec = "hold" if prev_dec == "exception" else "exception"
+                return (
+                    {
+                        "id": f"zbench_synth_signoff_{quote_id}",
+                        "org": org,
+                        "room": room,
+                        "at": q["at"],
+                        "quote": quote_id,
+                        "by": vp_id,
+                        "decision": new_dec,
+                    },
+                    {
+                        "description": "VP signoff on task's quote",
+                        "scope": "room",
+                        "task_id": task_id,
+                    },
+                )
+        raise RuntimeError("No task with quote and policy found for synthetic signoff event")
+
+    if category == "mail":
+        for q in questions:
+            res = answer(q, ctx)
+            ag = res.get("agreement")
+            fol = res.get("followup")
+            if ag is not None and fol is not None and fol["receipt"] is None:
+                org = q["org"]
+                task_id = q["task"]
+                room = ctx.tasks_by_key[(org, task_id)]["room"]
+                task_at, _ = ctx.task_times[(org, task_id)]
+                cutoff_sec = parse_ts_sec(ag["cutoff"])
+                q_at = parse_ts_sec(q["at"])
+                m_at = min(q_at, cutoff_sec - 60)
+                owner_staff = ctx.staff_by_id.get((org, fol["owner"]))
+                if m_at < task_at or owner_staff is None or not owner_staff.get("email"):
+                    continue
+                return (
+                    {
+                        "id": f"zbench_synth_mail_{task_id}",
+                        "org": org,
+                        "room": room,
+                        "at": format_ist(m_at),
+                        "thread": f"zbench_thread_{task_id}",
+                        "sender": owner_staff["email"],
+                        "to": ag["desk"],
+                        "subject": f"HOLD {ag['lot']}",
+                        "body": f"HOLD {ag['lot']} / benchmark verification receipt",
+                        "delivery": "delivered",
+                        "files": [],
+                    },
+                    {
+                        "description": "valid HOLD delivery receipt on task",
+                        "scope": "room",
+                        "task_id": task_id,
+                    },
+                )
+        raise RuntimeError("No open task without receipt found for synthetic mail event")
+
+    if category == "access":
+        for q in questions:
+            res = answer(q, ctx)
+            if res.get("agreement") is not None:
+                org = q["org"]
+                task_id = q["task"]
+                room = ctx.tasks_by_key[(org, task_id)]["room"]
+                return (
+                    {
+                        "id": f"zbench_synth_access_{q['viewer']}_{room}",
+                        "org": org,
+                        "room": room,
+                        "at": q["at"],
+                        "viewer": q["viewer"],
+                        "state": "revoke",
+                    },
+                    {
+                        "description": "access revocation for viewer in room",
+                        "scope": "room",
+                        "task_id": task_id,
+                    },
+                )
+        raise RuntimeError("No granted-access question found for synthetic access event")
+
+    raise ValueError(f"Unsupported synthetic event category: {category!r}")
 
 
-def _measure_incremental(size_str: str, folder: Path, repeats: int) -> dict[str, Any]:
-    tables = load_tables(folder)
-    questions = load_questions(folder)
-    q_by_id = {q["id"]: q for q in questions}
-
+def _measure_incremental_category(
+    size_str: str,
+    category: str,
+    tables: dict[str, list[dict[str, Any]]],
+    questions: list[dict[str, Any]],
+    q_by_id: dict[str, dict[str, Any]],
+    repeats: int,
+) -> dict[str, Any]:
     runs: list[dict[str, float]] = []
     meta: dict[str, Any] = {}
 
     for run_idx in range(repeats):
         ctx = prepare(tables)
         register_questions(ctx, questions)
-        synth_event = _pick_synthetic_chat_event(ctx, questions)
-        synth_key = _record_key("chat", synth_event)
-        assert synth_key not in ctx.seen["chat"], f"Synthetic event key already exists: {synth_key}"
+        synth_event, pick_meta = _pick_synthetic_event(category, ctx, questions)
+        synth_key = _record_key(category, synth_event)
+        assert synth_key not in ctx.seen[category], (
+            f"Synthetic {category} event key already exists: {synth_key}"
+        )
+
+        baseline_affected_map: dict[str, dict[str, Any]] = {}
+        if run_idx == 0:
+            for q in questions:
+                if q["org"] == synth_event["org"] and (
+                    (pick_meta["scope"] == "task" and q["task"] == pick_meta["task_id"])
+                    or (
+                        pick_meta["scope"] == "room"
+                        and ctx.tasks_by_key[(q["org"], q["task"])]["room"] == synth_event["room"]
+                    )
+                ):
+                    res0 = answer(q, ctx)
+                    baseline_affected_map[q["id"]] = {"q": q["id"], **{g: res0[g] for g in GROUPS}}
 
         gc.collect()
         t0 = time.perf_counter()
-        ev1 = apply_event(ctx, "chat", synth_event)
+        ev1 = apply_event(ctx, category, synth_event)
         t1 = time.perf_counter()
-        event_insert_ms = (t1 - t0) * 1000.0
+        insert_ms = (t1 - t0) * 1000.0
 
         t2 = time.perf_counter()
-        entry_recomputed = [
-            json.dumps({"q": qid, **{g: answer(q_by_id[qid], ctx)[g] for g in GROUPS}}, allow_nan=False)
-            for qid in ev1["affected_questions"]
-        ]
+        entry_recomputed: list[str] = []
+        for qid in ev1["affected_questions"]:
+            res = answer(q_by_id[qid], ctx)
+            entry_recomputed.append(solve.format_answer_row(qid, res))
         t3 = time.perf_counter()
-        affected_recompute_ms = (t3 - t2) * 1000.0
-        incremental_total_ms = event_insert_ms + affected_recompute_ms
+        recompute_ms = (t3 - t2) * 1000.0
+        incremental_total_ms = insert_ms + recompute_ms
 
-        before_count = len(ctx.tables["chat"])
+        before_count = len(ctx.tables[category])
         t4 = time.perf_counter()
-        ev2 = apply_event(ctx, "chat", synth_event)
+        ev2 = apply_event(ctx, category, synth_event)
         t5 = time.perf_counter()
         duplicate_replay_ms = (t5 - t4) * 1000.0
 
-        assert ev1["duplicate"] is False, f"Expected duplicate=False on new event, got {ev1}"
-        assert ev2["duplicate"] is True, f"Expected duplicate=True on duplicate event, got {ev2}"
-        assert len(ctx.tables["chat"]) == before_count, "Duplicate event altered chat store count"
+        assert ev1["duplicate"] is False, f"Expected duplicate=False on new {category} event, got {ev1}"
+        assert ev2["duplicate"] is True, f"Expected duplicate=True on duplicate {category} event, got {ev2}"
+        assert len(ctx.tables[category]) == before_count, f"Duplicate event altered {category} store count"
         assert ev2["affected_questions"] == [], "Duplicate event should report 0 affected questions"
 
         # Full rebuild timing on updated tables
         updated_tables = {t: list(tables[t]) for t in TABLES}
-        updated_tables["chat"].append(synth_event)
+        updated_tables[category].append(synth_event)
         gc.collect()
         t6 = time.perf_counter()
         ctx_full = prepare(updated_tables)
         register_questions(ctx_full, questions)
-        full_outputs = [
-            json.dumps({"q": q["id"], **{g: answer(q, ctx_full)[g] for g in GROUPS}}, allow_nan=False)
-            for q in questions
-        ]
+        full_outputs: list[str] = []
+        for q in questions:
+            res_full = answer(q, ctx_full)
+            full_outputs.append(solve.format_answer_row(q["id"], res_full))
         t7 = time.perf_counter()
         full_rebuild_ms = (t7 - t6) * 1000.0
 
@@ -312,19 +466,25 @@ def _measure_incremental(size_str: str, folder: Path, repeats: int) -> dict[str,
         deduped = _dedupe_tables(tables)
         target_org = synth_event["org"]
         target_room = synth_event["room"]
-        target_task = synth_event["link"]
+        target_task = pick_meta["task_id"]
         gc.collect()
         t8 = time.perf_counter()
         if not any(
             (r["org"], r["room"], r["id"]) == (target_org, target_room, synth_event["id"])
-            for r in deduped["chat"]
+            for r in deduped[category]
         ):
-            deduped["chat"].append(synth_event)
-        affected_qs = [q for q in questions if q["org"] == target_org and q["task"] == target_task]
-        naive_recomputed = [
-            json.dumps({"q": q["id"], **{g: answer_naive(q, deduped)[g] for g in GROUPS}}, allow_nan=False)
-            for q in affected_qs
-        ]
+            deduped[category].append(synth_event)
+        if pick_meta["scope"] == "task":
+            affected_qs = [q for q in questions if q["org"] == target_org and q["task"] == target_task]
+        else:
+            room_task_ids = {
+                t["id"] for t in deduped["tasks"] if t["org"] == target_org and t["room"] == target_room
+            }
+            affected_qs = [q for q in questions if q["org"] == target_org and q["task"] in room_task_ids]
+        naive_recomputed: list[str] = []
+        for q in affected_qs:
+            res_naive = answer_naive(q, deduped)
+            naive_recomputed.append(solve.format_answer_row(q["id"], res_naive))
         t9 = time.perf_counter()
         naive_incremental_ms = (t9 - t8) * 1000.0
 
@@ -332,22 +492,57 @@ def _measure_incremental(size_str: str, folder: Path, repeats: int) -> dict[str,
         entry_inc_map = _lines_to_qid_map(entry_recomputed)
         naive_inc_map = _lines_to_qid_map(naive_recomputed)
         assert entry_inc_map == naive_inc_map, (
-            f"Incremental parity mismatch vs naive on {size_str} run {run_idx + 1}"
+            f"Incremental parity mismatch vs naive for {category} on {size_str} run {run_idx + 1}"
         )
 
         full_map = _lines_to_qid_map(full_outputs)
-        entry_all_map = {
-            q["id"]: {"q": q["id"], **{g: answer(q, ctx)[g] for g in GROUPS}}
-            for q in questions
-        }
+        entry_all_map: dict[str, dict[str, Any]] = {}
+        for q in questions:
+            res_all = answer(q, ctx)
+            entry_all_map[q["id"]] = {"q": q["id"], **{g: res_all[g] for g in GROUPS}}
         assert entry_all_map == full_map, (
-            f"Incremental state vs full rebuild mismatch on {size_str} run {run_idx + 1}"
+            f"Incremental state vs full rebuild mismatch for {category} on {size_str} run {run_idx + 1}"
         )
+
+        if run_idx == 0:
+            state_changed = any(
+                entry_inc_map[qid] != baseline_affected_map[qid]
+                for qid in entry_inc_map
+            )
+            assert state_changed, (
+                f"Synthetic {category} event on {size_str} produced no observable answer change"
+            )
+            meta = {
+                "dataset": size_str,
+                "category": category,
+                "event_table": category,
+                "description": pick_meta["description"],
+                "scope": pick_meta["scope"],
+                "event_id": synth_event["id"],
+                "org": target_org,
+                "room": target_room,
+                "task_id": target_task,
+                "affected_task_count": len(ev1["affected_tasks"]),
+                "affected_questions": len(ev1["affected_questions"]),
+                "total_question_count": len(questions),
+                "duplicate_replay": {
+                    "duplicate": ev2["duplicate"],
+                    "affected_questions": ev2["affected_questions"],
+                    "table_count_before": before_count,
+                    "table_count_after": len(ctx.tables[category]),
+                    "count_unchanged": len(ctx.tables[category]) == before_count,
+                },
+                "parity": {
+                    "incremental_vs_naive_affected_exact": True,
+                    "incremental_vs_full_rebuild_all_exact": True,
+                    "state_changed": state_changed,
+                },
+            }
 
         runs.append(
             {
-                "event_insert_ms": round(event_insert_ms, 4),
-                "affected_recompute_ms": round(affected_recompute_ms, 4),
+                "insert_ms": round(insert_ms, 4),
+                "recompute_ms": round(recompute_ms, 4),
                 "incremental_total_ms": round(incremental_total_ms, 4),
                 "full_rebuild_ms": round(full_rebuild_ms, 4),
                 "naive_incremental_ms": round(naive_incremental_ms, 4),
@@ -355,32 +550,8 @@ def _measure_incremental(size_str: str, folder: Path, repeats: int) -> dict[str,
             }
         )
 
-        if run_idx == 0:
-            meta = {
-                "dataset": size_str,
-                "event_table": "chat",
-                "event_id": synth_event["id"],
-                "org": target_org,
-                "room": target_room,
-                "task_id": target_task,
-                "affected_task_count": len(ev1["affected_tasks"]),
-                "affected_question_count": len(ev1["affected_questions"]),
-                "total_question_count": len(questions),
-                "duplicate_replay": {
-                    "duplicate": ev2["duplicate"],
-                    "affected_questions": ev2["affected_questions"],
-                    "chat_count_before": before_count,
-                    "chat_count_after": len(ctx.tables["chat"]),
-                    "count_unchanged": len(ctx.tables["chat"]) == before_count,
-                },
-                "parity": {
-                    "incremental_vs_naive_affected_exact": True,
-                    "incremental_vs_full_rebuild_all_exact": True,
-                },
-            }
-
     median = _median_metrics(runs)
-    median["speedup_vs_full_rebuild"] = round(
+    median["speedup_vs_rebuild"] = round(
         median["full_rebuild_ms"] / median["incremental_total_ms"], 2
     )
     median["speedup_vs_naive_incremental"] = round(
@@ -395,12 +566,80 @@ def _measure_incremental(size_str: str, folder: Path, repeats: int) -> dict[str,
     }
 
 
+def _measure_incremental(size_str: str, folder: Path, repeats: int) -> dict[str, Any]:
+    tables = load_tables(folder)
+    questions = load_questions(folder)
+    q_by_id = {q["id"]: q for q in questions}
+
+    categories: dict[str, Any] = {}
+    for category in EVENT_CATEGORIES:
+        print(f"  Incremental [{size_str}] {category}...", flush=True)
+        res = _measure_incremental_category(
+            size_str=size_str,
+            category=category,
+            tables=tables,
+            questions=questions,
+            q_by_id=q_by_id,
+            repeats=repeats,
+        )
+        m = res["median"]
+        print(
+            f"    affected={res['affected_questions']}/{res['total_question_count']}, "
+            f"inc={m['incremental_total_ms']:.4f}ms, rebuild={m['full_rebuild_ms']:.2f}ms, "
+            f"naive_inc={m['naive_incremental_ms']:.2f}ms, speedup={m['speedup_vs_rebuild']:.1f}x, parity=PASS",
+            flush=True,
+        )
+        categories[category] = res
+
+    return {
+        "dataset": size_str,
+        "total_question_count": len(questions),
+        "categories": categories,
+    }
+
+
+def _measure_process_to_file(
+    size_str: str,
+    folder: Path,
+    repeats: int,
+    expected_questions: int,
+) -> dict[str, Any]:
+    """Measure real subprocess wall time for `python Renewal/solve.py <folder> -o <tmp.jsonl>`."""
+    runs_sec: list[float] = []
+    rel_folder = folder.relative_to(ROOT.parent).as_posix()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for i in range(repeats):
+            out_path = Path(tmpdir) / f"solve_{size_str}_{i}.jsonl"
+            t0 = time.perf_counter()
+            subprocess.run(
+                [sys.executable, str(SOLVE_PY), str(folder), "-o", str(out_path)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            elapsed_sec = time.perf_counter() - t0
+            lines = [ln for ln in out_path.read_text(encoding="utf-8").splitlines() if ln]
+            assert len(lines) == expected_questions, (
+                f"Process-to-file line count mismatch on {size_str} run {i + 1}: "
+                f"{len(lines)} != {expected_questions}"
+            )
+            runs_sec.append(round(elapsed_sec, 6))
+    return {
+        "command": f"python Renewal/solve.py {rel_folder} -o <tmp.jsonl>",
+        "scope": "Python startup + disk load + index + solve + UTF-8 JSONL write",
+        "repeats": repeats,
+        "median_sec": round(statistics.median(runs_sec), 6),
+        "runs_sec": runs_sec,
+    }
+
+
 def _benchmark_dataset(
     size_str: str,
     label: str,
     folder: Path,
     entry_repeats: int,
     naive_repeats: int,
+    process_repeats: int,
     naive_slow_threshold_sec: float = 30.0,
 ) -> dict[str, Any]:
     print(f"\n=== Benchmarking Dataset: {label} ({folder.relative_to(ROOT).as_posix()}) ===", flush=True)
@@ -477,6 +716,20 @@ def _benchmark_dataset(
         flush=True,
     )
 
+    # 7. Real subprocess process-to-file timing (startup + load + index + solve + UTF-8 file write)
+    print(f"  Process-to-file subprocess ({process_repeats} repeats)...", flush=True)
+    process_to_file = _measure_process_to_file(
+        size_str=size_str,
+        folder=folder,
+        repeats=process_repeats,
+        expected_questions=len(entry_map),
+    )
+    print(
+        f"  Process-to-file median: {process_to_file['median_sec']:.4f} s "
+        f"(runs={process_to_file['runs_sec']})",
+        flush=True,
+    )
+
     naive_median = _median_metrics(naive_runs)
     entry_median = _median_metrics(entry_runs)
     end_to_end_speedup = (
@@ -533,6 +786,7 @@ def _benchmark_dataset(
             "runs": entry_runs,
             "memory": entry_mem,
         },
+        "process_to_file": process_to_file,
         "comparison": {
             "end_to_end_speedup": round(end_to_end_speedup, 2),
             "query_speedup": round(query_speedup, 2),
@@ -561,6 +815,12 @@ def main() -> int:
         help="Max repeats for Naive 10,000 (automatically caps at 1 if run 1 exceeds 30s; default: 3)",
     )
     cli.add_argument("--inc-repeats", type=int, default=3, help="Repeats for incremental benchmark (default: 3)")
+    cli.add_argument(
+        "--process-repeats",
+        type=int,
+        default=3,
+        help="Repeats for subprocess process-to-file timing (default: 3)",
+    )
     args = cli.parse_args()
 
     env_info: dict[str, Any] = {
@@ -588,6 +848,7 @@ def main() -> int:
                 "naive_1000": args.naive_1k_repeats,
                 "entry_10000": args.entry_repeats,
                 "naive_10000": args.naive_10k_repeats,
+                "process_to_file": args.process_repeats,
                 "incremental": args.inc_repeats,
             },
         },
@@ -621,6 +882,7 @@ def main() -> int:
             folder=folder,
             entry_repeats=args.entry_repeats,
             naive_repeats=naive_rep,
+            process_repeats=args.process_repeats,
         )
         incremental_results[size_str] = _measure_incremental(
             size_str=size_str,
@@ -667,25 +929,49 @@ def main() -> int:
                 flush=True,
             )
 
-    print("\n=== Incremental Event Processing Summary ===", flush=True)
+    print("\n=== Process-to-File Subprocess Summary ===", flush=True)
     print(
-        "| People | Affected Qs | Insert (ms) | Recompute (ms) | Inc Total (ms) | Full Rebuild (ms) | Naive Inc (ms) | Dup Replay (ms) | Speedup vs Rebuild |",
+        "| People | Repeats | Median (s) | Runs (s) | Command |",
         flush=True,
     )
     print(
-        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| ---: | ---: | ---: | --- | --- |",
+        flush=True,
+    )
+    for size_str in ("1000", "10000"):
+        b = bench_results[size_str]
+        p = b["process_to_file"]
+        runs_fmt = ", ".join(f"{x:.4f}" for x in p["runs_sec"])
+        print(
+            f"| {b['label']} | {p['repeats']} | {p['median_sec']:.4f} | [{runs_fmt}] | `{p['command']}` |",
+            flush=True,
+        )
+
+    print("\n=== Incremental Event Processing Summary ===", flush=True)
+    print(
+        "| People | Category | Affected Qs | Insert (ms) | Recompute (ms) | Inc Total (ms) | Full Rebuild (ms) | Naive Inc (ms) | Dup Replay (ms) | Speedup vs Rebuild | Parity |",
+        flush=True,
+    )
+    print(
+        "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
         flush=True,
     )
     for size_str, label, _ in DATASETS:
-        inc = incremental_results[size_str]
-        m = inc["median"]
-        print(
-            f"| {label} | {inc['affected_question_count']}/{inc['total_question_count']} | "
-            f"{m['event_insert_ms']:.4f} | {m['affected_recompute_ms']:.4f} | {m['incremental_total_ms']:.4f} | "
-            f"{m['full_rebuild_ms']:.2f} | {m['naive_incremental_ms']:.2f} | {m['duplicate_replay_ms']:.4f} | "
-            f"{m['speedup_vs_full_rebuild']:.1f}x |",
-            flush=True,
-        )
+        cats = incremental_results[size_str]["categories"]
+        for category in EVENT_CATEGORIES:
+            inc = cats[category]
+            m = inc["median"]
+            parity_ok = (
+                inc["parity"]["incremental_vs_naive_affected_exact"]
+                and inc["parity"]["incremental_vs_full_rebuild_all_exact"]
+            )
+            print(
+                f"| {label} | {category} | {inc['affected_questions']}/{inc['total_question_count']} | "
+                f"{m['insert_ms']:.4f} | {m['recompute_ms']:.4f} | {m['incremental_total_ms']:.4f} | "
+                f"{m['full_rebuild_ms']:.2f} | {m['naive_incremental_ms']:.2f} | {m['duplicate_replay_ms']:.4f} | "
+                f"{m['speedup_vs_rebuild']:.1f}x | {'PASS' if parity_ok else 'FAIL'} |",
+                flush=True,
+            )
 
     print(f"\nSaved artifacts to: {RESULTS_DIR.relative_to(ROOT).as_posix()}/", flush=True)
     return 0

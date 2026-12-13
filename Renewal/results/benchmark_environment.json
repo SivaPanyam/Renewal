@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-13T06:52:48Z",
+  "timestamp_utc": "2026-12-13T07:57:19Z",
   "python_version": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
   "python_implementation": "CPython",
   "os_platform": "Windows-11-10.0.26300-SP0",
@@ -23,6 +23,7 @@
       "naive_1000": 3,
       "entry_10000": 3,
       "naive_10000": 3,
+      "process_to_file": 3,
       "incremental": 3
     }
   },
